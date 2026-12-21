@@ -2493,3 +2493,30 @@
 @id	ui.save_preset_title	Salva preimpostazione di stile
 @id	ui.preset_name	Nome della preimpostazione
 @id	ui.save	Salva
+@id	ui.options_couchdb	CouchDB
+@id	ui.couchdb_unavailable	Per configurare CouchDB serve una versione desktop con la sincronizzazione CouchDB attiva.
+@id	ui.couchdb_profile	Profilo di sincronizzazione
+@id	ui.couchdb_new_profile	Nuovo profilo
+@id	ui.couchdb_profile_name	Nome del profilo
+@id	ui.couchdb_server_url	URL del server
+@id	ui.couchdb_database	Database
+@id	ui.couchdb_username	Nome utente
+@id	ui.couchdb_chunk_bytes	Dimensione del blocco di caricamento (byte)
+@id	ui.couchdb_sync_pens	Sincronizza le penne salvate
+@id	ui.couchdb_sync_templates	Sincronizza i modelli salvati
+@id	ui.couchdb_save_profile	Salva profilo
+@id	ui.couchdb_access	Connessione e sincronizzazione
+@id	ui.couchdb_password	Password
+@id	ui.couchdb_password_hint	La password viene salvata nell'archivio credenziali del sistema. Salva prima il profilo.
+@id	ui.couchdb_save_password	Salva password
+@id	ui.couchdb_test_connection	Verifica connessione
+@id	ui.couchdb_sync_now	Sincronizza ora
+@id	ui.couchdb_working	Operazione CouchDB in corso...
+@id	ui.couchdb_load_failed	Impossibile leggere i profili CouchDB.
+@id	ui.couchdb_save_failed	Controlla i campi del profilo CouchDB.
+@id	ui.couchdb_operation_failed	Impossibile completare l'operazione CouchDB.
+@id	ui.couchdb_duplicate_profile	Il profilo esiste già. Selezionalo dall'elenco per modificarlo.
+@id	ui.couchdb_profile_saved	Profilo salvato.
+@id	ui.couchdb_password_saved	Password salvata.
+@id	ui.couchdb_connected	Connessione al database CouchDB configurato riuscita.
+@id	ui.couchdb_sync_result	Caricati: {pushed}, scaricati: {pulled}, conflitti: {conflicts}, file da riprovare: {retry}.

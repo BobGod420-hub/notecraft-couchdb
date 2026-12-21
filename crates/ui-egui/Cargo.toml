@@ -12,6 +12,7 @@ workspace = true
 
 [features]
 default = []
+couchdb = ["notecraft-engine/couchdb"]
 voice = ["dep:craft-voice-core", "dep:craft-voice-runtime", "craft-voice-runtime/microphone"]
 
 [dependencies]

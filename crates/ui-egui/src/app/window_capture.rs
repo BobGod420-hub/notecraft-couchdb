@@ -280,11 +280,19 @@ impl NoteCraftApp {
 
     /// Preserve this editor and its ink as an ordinary sibling page without replacing the newer page.
     pub fn keep_conflicted_copy(&mut self) -> Result<PathBuf, String> {
-        let dir = self.live_page_location().ok_or("the original page is no longer available")?;
-        let parent = dir.parent().ok_or("the page has no section")?;
-        let Output::Path(copy) =
-            self.session.run("node.copy", &params(&[("path", &path_str(&dir)), ("to", &path_str(parent))])).map_err(|e| e.to_string())?
-        else {
+        let output = if let Some(dir) = self.live_page_location() {
+            let parent = dir.parent().ok_or("the page has no section")?;
+            self.session.run("node.copy", &params(&[("path", &path_str(&dir)), ("to", &path_str(parent))]))
+        } else {
+            // A remote delete can take the original file away before this editor has saved.
+            // Keep the new page in the same container, including the same section protection.
+            let ed = self.editor.as_ref().ok_or("no page is open")?;
+            let parent = ed.dir.parent().ok_or("the page has no section")?;
+            let title =
+                if notecraft_store::tree::folder_name(&ed.dir).eq_ignore_ascii_case("recovered-page") { "Recovered Note" } else { "Recovered Page" };
+            self.session.run("node.create", &params(&[("parent", &path_str(parent)), ("kind", "page"), ("format", ed.format.id()), ("title", title)]))
+        };
+        let Output::Path(copy) = output.map_err(|e| e.to_string())? else {
             return Err("the copy was not created".into());
         };
         let Some(ed) = &mut self.editor else {

@@ -2493,3 +2493,30 @@
 @id	ui.save_preset_title	Zapisz zestaw stylów
 @id	ui.preset_name	Nazwa zestawu ustawień
 @id	ui.save	Zapisz
+@id	ui.options_couchdb	CouchDB
+@id	ui.couchdb_unavailable	Konfiguracja CouchDB wymaga wersji aplikacji komputerowej z włączoną synchronizacją CouchDB.
+@id	ui.couchdb_profile	Profil synchronizacji
+@id	ui.couchdb_new_profile	Nowy profil
+@id	ui.couchdb_profile_name	Nazwa profilu
+@id	ui.couchdb_server_url	Adres URL serwera
+@id	ui.couchdb_database	Baza danych
+@id	ui.couchdb_username	Nazwa użytkownika
+@id	ui.couchdb_chunk_bytes	Rozmiar przesyłanej części (bajty)
+@id	ui.couchdb_sync_pens	Synchronizuj zapisane pióra
+@id	ui.couchdb_sync_templates	Synchronizuj zapisane szablony
+@id	ui.couchdb_save_profile	Zapisz profil
+@id	ui.couchdb_access	Połączenie i synchronizacja
+@id	ui.couchdb_password	Hasło
+@id	ui.couchdb_password_hint	Hasło jest zapisywane w systemowym magazynie poświadczeń. Najpierw zapisz profil.
+@id	ui.couchdb_save_password	Zapisz hasło
+@id	ui.couchdb_test_connection	Sprawdź połączenie
+@id	ui.couchdb_sync_now	Synchronizuj teraz
+@id	ui.couchdb_working	Operacja CouchDB w toku...
+@id	ui.couchdb_load_failed	Nie udało się odczytać profili CouchDB.
+@id	ui.couchdb_save_failed	Sprawdź pola profilu CouchDB.
+@id	ui.couchdb_operation_failed	Nie udało się ukończyć operacji CouchDB.
+@id	ui.couchdb_duplicate_profile	Ten profil już istnieje. Wybierz go z listy, aby go edytować.
+@id	ui.couchdb_profile_saved	Zapisano profil.
+@id	ui.couchdb_password_saved	Zapisano hasło.
+@id	ui.couchdb_connected	Połączono ze skonfigurowaną bazą danych CouchDB.
+@id	ui.couchdb_sync_result	Wysłane: {pushed}, pobrane: {pulled}, konflikty: {conflicts}, pliki do ponowienia: {retry}.

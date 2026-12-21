@@ -2493,3 +2493,30 @@
 @id	ui.save_preset_title	Stílus-előbeállítás mentése
 @id	ui.preset_name	Előbeállítás neve
 @id	ui.save	Mentés
+@id	ui.options_couchdb	CouchDB
+@id	ui.couchdb_unavailable	A CouchDB beállításához olyan asztali verzió szükséges, amelyben a CouchDB-szinkronizálás engedélyezett.
+@id	ui.couchdb_profile	Szinkronizálási profil
+@id	ui.couchdb_new_profile	Új profil
+@id	ui.couchdb_profile_name	Profilnév
+@id	ui.couchdb_server_url	Kiszolgáló URL-címe
+@id	ui.couchdb_database	Adatbázis
+@id	ui.couchdb_username	Felhasználónév
+@id	ui.couchdb_chunk_bytes	Feltöltési darabméret (bájt)
+@id	ui.couchdb_sync_pens	Mentett tollak szinkronizálása
+@id	ui.couchdb_sync_templates	Mentett sablonok szinkronizálása
+@id	ui.couchdb_save_profile	Profil mentése
+@id	ui.couchdb_access	Kapcsolat és szinkronizálás
+@id	ui.couchdb_password	Jelszó
+@id	ui.couchdb_password_hint	A jelszót a rendszer hitelesítőadat-tárolója tárolja. Először mentse a profilt.
+@id	ui.couchdb_save_password	Jelszó mentése
+@id	ui.couchdb_test_connection	Kapcsolat ellenőrzése
+@id	ui.couchdb_sync_now	Szinkronizálás most
+@id	ui.couchdb_working	CouchDB-művelet folyamatban...
+@id	ui.couchdb_load_failed	Nem sikerült beolvasni a CouchDB-profilokat.
+@id	ui.couchdb_save_failed	Ellenőrizze a CouchDB-profil mezőit.
+@id	ui.couchdb_operation_failed	Nem sikerült befejezni a CouchDB-műveletet.
+@id	ui.couchdb_duplicate_profile	Ez a profil már létezik. A szerkesztéshez válassza ki a listából.
+@id	ui.couchdb_profile_saved	Profil mentve.
+@id	ui.couchdb_password_saved	Jelszó mentve.
+@id	ui.couchdb_connected	Sikerült csatlakozni a beállított CouchDB-adatbázishoz.
+@id	ui.couchdb_sync_result	Feltöltve: {pushed}, letöltve: {pulled}, ütközések: {conflicts}, újrapróbálandó fájlok: {retry}.

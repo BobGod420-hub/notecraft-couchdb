@@ -125,6 +125,14 @@ pub fn looks_like_conflict(file_name: &str) -> bool {
     matches!(ext, "html" | "md" | "toml") && (stem.starts_with("index") || stem.starts_with("_node")) && stem.chars().count() > 5
 }
 
+/// Matches the deterministic names used for CouchDB file conflict copies.
+pub fn is_couchdb_conflict(file_name: &str) -> bool {
+    file_name.rsplit_once("-couchdb-").is_some_and(|(stem, suffix)| {
+        let tag = suffix.split('.').next().unwrap_or_default();
+        !stem.is_empty() && tag.len() == 16 && tag.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

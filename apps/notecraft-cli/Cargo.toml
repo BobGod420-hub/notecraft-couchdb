@@ -10,6 +10,13 @@ description = "NoteCraft command line: list and run engine commands, check a not
 [lints]
 workspace = true
 
+[features]
+couchdb = ["notecraft-engine/couchdb"]
+
+[[test]]
+name = "couchdb_commands"
+required-features = ["couchdb"]
+
 [dependencies]
 notecraft-engine = { workspace = true }
 notecraft-import = { workspace = true }

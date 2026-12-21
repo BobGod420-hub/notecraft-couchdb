@@ -24,6 +24,7 @@ pub fn output_json(o: &Output) -> Value {
         Output::None => Value::Null,
         Output::Path(p) => json!(display_path(p)),
         Output::Text(t) => json!(t),
+        Output::Json(value) => value.clone(),
         Output::Count(n) => json!(n),
         Output::Page(p) => json!({"format": p.format.id(), "title": p.title, "body": p.body}),
         Output::Versions(versions) => Value::Array(versions.iter().map(|v| json!({"id": v.id, "created": v.created, "bytes": v.bytes, "files": v.files})).collect()),

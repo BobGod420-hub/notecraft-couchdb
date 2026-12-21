@@ -61,6 +61,7 @@ const LAYERS: &[(&str, u8)] = &[
     ("notecraft-proofing", 1),
     ("notecraft-store", 2),
     ("notecraft-import", 3),
+    ("notecraft-sync-couchdb", 3),
     ("notecraft-engine", 4),
     ("notecraft-mcp", 5),
     ("notecraft-ui-egui", 6),

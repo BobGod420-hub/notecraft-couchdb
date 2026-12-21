@@ -51,6 +51,7 @@ impl Drop for ControlServer {
 
 const MAX_LINE: usize = 1024 * 1024;
 const IDLE: Duration = Duration::from_secs(30);
+const SYNC_REPLY: Duration = Duration::from_secs(600);
 
 /// 256 random bits as hex. `RandomState` is seeded from the operating system's random source.
 fn random_key() -> String {
@@ -151,13 +152,20 @@ fn serve_connection(mut stream: TcpStream, key: &str, tx: &Sender<ControlRequest
             }
             continue;
         }
-        let (request, rx) = ControlRequest::new(&method, req.get("params").cloned().unwrap_or(Value::Null));
+        let params = req.get("params").cloned().unwrap_or(Value::Null);
+        let timeout =
+            if method == "engine.execute" && params.get("command").and_then(Value::as_str).is_some_and(notecraft_engine::is_couchdb_transfer) {
+                SYNC_REPLY
+            } else {
+                IDLE
+            };
+        let (request, rx) = ControlRequest::new(&method, params);
         if tx.send(request).is_err() {
             let _ = reply(&mut stream, &id, Err("the window is closing".into()));
             return;
         }
         ctx.request_repaint();
-        let result = rx.recv_timeout(IDLE).unwrap_or_else(|_| Err("the window did not answer in time".into()));
+        let result = rx.recv_timeout(timeout).unwrap_or_else(|_| Err("the window did not answer in time".into()));
         if !reply(&mut stream, &id, result) {
             return;
         }

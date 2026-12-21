@@ -70,6 +70,7 @@ pub fn key_dir(settings: &Settings) -> PathBuf {
 }
 
 const REPLY_TIMEOUT: Duration = Duration::from_secs(60);
+const SYNC_REPLY_TIMEOUT: Duration = Duration::from_secs(630);
 
 /// A running window, over its control channel.
 pub struct Remote {
@@ -105,6 +106,13 @@ impl Remote {
 
 impl Backend for Remote {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+        let timeout =
+            if method == "engine.execute" && params.get("command").and_then(Value::as_str).is_some_and(notecraft_engine::is_couchdb_transfer) {
+                SYNC_REPLY_TIMEOUT
+            } else {
+                REPLY_TIMEOUT
+            };
+        self.stream.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
         let id = self.next_id;
         self.next_id += 1;
         let mut req = json!({"id": id, "method": method, "params": params});

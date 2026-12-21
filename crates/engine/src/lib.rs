@@ -11,6 +11,10 @@
 //! the command code itself avoids `unwrap`, `expect` and `panic`.
 
 mod commands;
+mod couchdb;
+pub use couchdb::{is_couchdb_command, is_couchdb_transfer};
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+pub use notecraft_sync_couchdb::CouchDbProfile;
 mod error;
 pub mod ink_picture;
 mod json;

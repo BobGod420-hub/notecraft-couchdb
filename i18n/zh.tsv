@@ -2493,3 +2493,30 @@
 @id	ui.save_preset_title	保存样式预设
 @id	ui.preset_name	预设名称
 @id	ui.save	保存
+@id	ui.options_couchdb	CouchDB
+@id	ui.couchdb_unavailable	设置 CouchDB 需要使用已启用 CouchDB 同步功能的桌面版本。
+@id	ui.couchdb_profile	同步配置
+@id	ui.couchdb_new_profile	新建配置
+@id	ui.couchdb_profile_name	配置名称
+@id	ui.couchdb_server_url	服务器 URL
+@id	ui.couchdb_database	数据库
+@id	ui.couchdb_username	用户名
+@id	ui.couchdb_chunk_bytes	上传分块大小（字节）
+@id	ui.couchdb_sync_pens	同步已保存的笔
+@id	ui.couchdb_sync_templates	同步已保存的模板
+@id	ui.couchdb_save_profile	保存配置
+@id	ui.couchdb_access	连接和同步
+@id	ui.couchdb_password	密码
+@id	ui.couchdb_password_hint	密码保存在系统凭据存储中。请先保存配置。
+@id	ui.couchdb_save_password	保存密码
+@id	ui.couchdb_test_connection	测试连接
+@id	ui.couchdb_sync_now	立即同步
+@id	ui.couchdb_working	正在执行 CouchDB 操作…
+@id	ui.couchdb_load_failed	无法读取 CouchDB 配置。
+@id	ui.couchdb_save_failed	请检查 CouchDB 配置中的字段。
+@id	ui.couchdb_operation_failed	无法完成 CouchDB 操作。
+@id	ui.couchdb_duplicate_profile	该配置已存在。请从列表中选择它进行编辑。
+@id	ui.couchdb_profile_saved	配置已保存。
+@id	ui.couchdb_password_saved	密码已保存。
+@id	ui.couchdb_connected	已连接到配置的 CouchDB 数据库。
+@id	ui.couchdb_sync_result	已上传 {pushed} 个文件，已下载 {pulled} 个文件，冲突 {conflicts} 处，需重试 {retry} 个文件。

@@ -342,6 +342,7 @@ pub fn show(
     export_acts: &mut Vec<crate::portable::Act>,
     backups: &mut crate::backups::Choice,
     backup_acts: &mut Vec<crate::backups::Act>,
+    couchdb_options: &mut dyn FnMut(&mut Ui, &Tokens),
     t: &Tokens,
 ) -> Vec<Act> {
     let mut acts = Vec::new();
@@ -419,6 +420,7 @@ pub fn show(
                         update_check_off,
                         update,
                         theme,
+                        couchdb_options,
                         t,
                         &mut acts,
                     ),
@@ -1032,13 +1034,15 @@ pub enum OptionsCategory {
     Pages,
     PenAndInput,
     Notebooks,
+    CouchDb,
     SendToNoteCraft,
     Updates,
     Privacy,
 }
 
 impl OptionsCategory {
-    pub const ALL: [Self; 7] = [Self::General, Self::Pages, Self::PenAndInput, Self::Notebooks, Self::SendToNoteCraft, Self::Updates, Self::Privacy];
+    pub const ALL: [Self; 8] =
+        [Self::General, Self::Pages, Self::PenAndInput, Self::Notebooks, Self::CouchDb, Self::SendToNoteCraft, Self::Updates, Self::Privacy];
 
     /// The category's name, in the interface's language.
     pub fn name(self) -> &'static str {
@@ -1047,6 +1051,7 @@ impl OptionsCategory {
             Self::Pages => crate::tl_id!("ui.options_pages"),
             Self::PenAndInput => crate::tl_id!("ui.options_pen_and_input"),
             Self::Notebooks => crate::tl_id!("ui.options_notebooks"),
+            Self::CouchDb => crate::tl_id!("ui.options_couchdb"),
             Self::SendToNoteCraft => crate::tl_id!("ui.send_to_notecraft"),
             Self::Updates => crate::tl_id!("ui.options_updates"),
             Self::Privacy => crate::tl_id!("ui.options_privacy"),
@@ -1303,6 +1308,7 @@ fn options_page(
     update_check_off: bool,
     update: &crate::update::Status,
     theme: (crate::theme::ModePref, crate::theme::Accent),
+    couchdb_options: &mut dyn FnMut(&mut Ui, &Tokens),
     t: &Tokens,
     acts: &mut Vec<Act>,
 ) {
@@ -1317,6 +1323,7 @@ fn options_page(
             }
             OptionsCategory::Pages => page_prefs_options(ui, page_prefs, t, acts),
             OptionsCategory::PenAndInput => pen_options(ui, auto_switch, scratch_out, low_latency, t, acts),
+            OptionsCategory::CouchDb => couchdb_options(ui, t),
             OptionsCategory::Notebooks => {
                 settings_ui::card(ui, crate::tl_id!("ui.notebook_storage"), t, |rows| {
                     rows.full(|ui| {
@@ -1730,6 +1737,7 @@ mod tests {
                 &mut Vec::new(),
                 &mut crate::backups::Choice::default(),
                 &mut Vec::new(),
+                &mut |_, _| {},
                 &t,
             );
         });
