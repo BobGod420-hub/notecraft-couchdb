@@ -62,6 +62,7 @@ fn file_screen(page: &'static str, notebooks: Vec<notecraft_store::Node>, cloud:
                 &mut Vec::new(),
                 &mut notecraft_ui_egui::backups::Choice::default(),
                 &mut Vec::new(),
+                &mut |_, _| {},
                 &t,
             );
             acts.extend(found);

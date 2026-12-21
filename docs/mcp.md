@@ -44,6 +44,11 @@ Connecting needs the window's key, which the window writes to `control-key.local
 the settings file; the server reads it from there, or from `NOTECRAFT_CONTROL_KEY`. The rest of
 that channel is in [control-protocol.md](control-protocol.md).
 
+With the optional CouchDB feature, `execute` can run the
+[`sync.*` commands](couchdb-sync.md) with a configured profile name. The
+headless client uses its own settings location. A connected client uses the
+running window's settings and notebooks root.
+
 ## What the protocol says
 
 - Protocol version `2025-06-18`. A client that asks for `2025-03-26` or `2024-11-05` is

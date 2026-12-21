@@ -3,6 +3,10 @@
 //! Every action goes through `Session::run`, so the window, the command line and any
 //! later control channel share one code path.
 
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+mod couchdb;
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+mod couchdb_options;
 mod crop;
 #[path = "app/window_capture.rs"]
 mod window_capture;
@@ -2514,6 +2518,10 @@ pub struct NoteCraftApp {
     redact_paths: bool,
     control: Option<Receiver<ControlRequest>>,
     control_server: Option<ControlServer>,
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    couchdb_job: Option<couchdb::Job>,
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    couchdb_options: couchdb_options::Panel,
     event_frames: std::collections::VecDeque<Vec<egui::Event>>,
     show_source: bool,
     /// The code view: which of the page's files is picked, and its text while it is read
@@ -2948,6 +2956,10 @@ impl NoteCraftApp {
             redact_paths: false,
             control: None,
             control_server: None,
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            couchdb_job: None,
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            couchdb_options: Default::default(),
             event_frames: std::collections::VecDeque::new(),
             show_source,
             code: crate::codeview::State::default(),
@@ -8590,11 +8602,21 @@ impl NoteCraftApp {
         let languages = if options { crate::i18n::available_languages() } else { Vec::new() };
         let about_or_options = options || page == "About";
         let mut acts = Vec::new();
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        let mut couchdb_action = None;
         egui::CentralPanel::default().show(ui, |ui| {
             let telemetry_root = self.session.settings.path().parent().unwrap_or(std::path::Path::new(".")).join("telemetry");
             let telemetry_level = if options { self.session.settings.get("telemetry_level") } else { None };
             let session_id = crate::usage::active_session().map(|(_, id)| id).filter(|id| about_or_options && telemetry_root.join(id).is_dir());
             let update = if about_or_options { self.update.lock().map(|s| s.clone()).unwrap_or_default() } else { crate::update::Status::default() };
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {
+                couchdb_action = self.couchdb_options.show(ui, tokens, &self.session, self.couchdb_job.is_some());
+            };
+            #[cfg(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos"))))]
+            let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {
+                ui.label(egui::RichText::new(crate::tl_id!("ui.couchdb_unavailable")).color(tokens.muted));
+            };
             acts = backstage::show(
                 ui,
                 self.session.tree(),
@@ -8625,9 +8647,14 @@ impl NoteCraftApp {
                 &mut export_acts,
                 &mut backups,
                 &mut backup_acts,
+                &mut couchdb,
                 &tokens,
             );
         });
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        if let Some(action) = couchdb_action {
+            self.apply_couchdb_option(ui.ctx(), action);
+        }
         for a in acts {
             match a {
                 backstage::Act::Close => {
@@ -20769,6 +20796,8 @@ impl NoteCraftApp {
     }
 
     fn poll_control(&mut self, ctx: &Context) {
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        self.finish_couchdb(ctx);
         let mut pending = Vec::new();
         if let Some(rx) = &self.control {
             while let Ok(req) = rx.try_recv() {
@@ -20782,6 +20811,16 @@ impl NoteCraftApp {
 
     /// Answers one control request. Methods: see `docs/control-protocol.md`.
     pub fn handle_control(&mut self, ctx: &Context, req: ControlRequest) {
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        if self.crop.is_none()
+            && req.method == "engine.execute"
+            && let Some(id) = req.params.get("command").and_then(Value::as_str)
+            && notecraft_engine::is_couchdb_transfer(id)
+        {
+            let id = id.to_owned();
+            self.start_couchdb(ctx, req, id);
+            return;
+        }
         if req.method == "ui.screenshot" {
             let path = req.params.get("path").and_then(Value::as_str).map(PathBuf::from);
             ctx.request_screenshot(move |image| {
@@ -20809,6 +20848,14 @@ impl NoteCraftApp {
             "engine.execute" => {
                 let id = text("command").ok_or("missing command")?;
                 let mut params = notecraft_engine::params_from_json(p.get("params"));
+                if notecraft_engine::is_couchdb_command(id) {
+                    if cfg!(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))
+                        && notecraft_engine::is_couchdb_transfer(id)
+                    {
+                        return Err("CouchDB transfer requires the background control dispatcher".into());
+                    }
+                    return self.session.run(id, &params).map(|output| notecraft_engine::output_json(&output)).map_err(|e| e.to_string());
+                }
                 if id == "export.prepare" && !params.contains_key("body") && !params.contains_key("snapshot_path") {
                     if let Some(path) = params.get("path")
                         && let Ok(node) = self.session.resolve(path)
@@ -21335,6 +21382,10 @@ impl NoteCraftApp {
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        if self.backstage != Some("Options") || backstage::options_category(ui.ctx()) != backstage::OptionsCategory::CouchDb {
+            self.couchdb_options.close();
+        }
         crate::date_formats::set_display(ui.ctx(), &self.date_formats);
         if self.backstage != Some("Options") {
             crate::date_formats::discard_draft(ui.ctx());
@@ -25946,6 +25997,32 @@ mod canvas_pan_tests {
         }
     }
 
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[test]
+    fn couchdb_external_page_update_lets_an_active_stroke_finish() {
+        let (_temp, sample, mut h) = drawing("couchdb-control-ink");
+        let start = h.state().page_view.expect("page view").center();
+        let end = start + vec2(30.0, 15.0);
+        let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        let before = h.state().pad.as_ref().expect("ink pad").strokes();
+        h.event(egui::Event::PointerMoved(start));
+        h.event(button(start, true));
+        h.step();
+        h.event(egui::Event::PointerMoved(end));
+        h.step();
+        assert!(h.state().pad.as_ref().expect("ink pad").stroke_in_progress());
+
+        notecraft_store::page::save_body(&sample.html_page, "<p>Body delivered by a sync writer.</p>").expect("external page update");
+        h.state_mut().check_page_changes();
+        assert!(!h.state().page_conflict);
+        assert!(h.state().pad.as_ref().expect("ink pad").stroke_in_progress());
+        h.event(button(end, false));
+        h.step();
+        assert!(!h.state().pad.as_ref().expect("ink pad").stroke_in_progress());
+        assert_eq!(h.state().pad.as_ref().expect("ink pad").strokes(), before + 1);
+        assert!(notecraft_store::page::load_page(&sample.html_page).expect("external page").body.contains("Body delivered by a sync writer."));
+    }
+
     /// Two fingers on the touchpad, moved `dy` points down the page (positive: towards its top).
     fn swipe(h: &mut H, dy: f32) {
         let over = h.state().page_view.expect("the page is shown").center();
@@ -26160,6 +26237,62 @@ mod page_open_tests {
             h.step();
         }
         (t, sample, h)
+    }
+
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[test]
+    fn couchdb_control_keeps_unsaved_editor_text() {
+        let (temp, sample, mut h) = window("couchdb-control-dirty");
+        std::fs::write(
+            temp.path().join("couchdb.toml"),
+            "[profiles.office]\nurl = \"https://example.invalid\"\ndatabase = \"notes\"\nusername = \"alice\"\n",
+        )
+        .expect("profile");
+        let before = notecraft_store::page::load_page(&sample.html_page).expect("before").body;
+        let ctx = h.ctx.clone();
+        let app = h.state_mut();
+        let editor = app.editor.as_mut().expect("editor");
+        editor.body = "<p>Unsaved sync fixture text</p>".into();
+        NoteCraftApp::mark_dirty(editor);
+        assert!(app.is_dirty());
+        let (request, reply) = ControlRequest::new("engine.execute", json!({"command": "sync.status", "params": {"profile": "office"}}));
+        app.handle_control(&ctx, request);
+        let status = reply.recv_timeout(Duration::from_secs(2)).expect("control response").expect("sync status");
+        assert_eq!(status["profile"], "office");
+        let (request, reply) = ControlRequest::new("engine.execute", json!({"command": "sync.pull", "params": {}}));
+        app.handle_control(&ctx, request);
+        assert!(matches!(reply.try_recv(), Err(TryRecvError::Empty)));
+        let start = std::time::Instant::now();
+        let error = loop {
+            app.poll_control(&ctx);
+            match reply.recv_timeout(Duration::from_millis(10)) {
+                Ok(result) => break result.expect_err("missing profile"),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if start.elapsed() < Duration::from_secs(2) => {}
+                Err(error) => panic!("missing background control response: {error}"),
+            }
+        };
+        assert!(error.contains("profile is required"));
+        assert!(app.is_dirty());
+        assert!(app.body().expect("editor text").contains("Unsaved sync fixture text"));
+        assert_eq!(notecraft_store::page::load_page(&sample.html_page).expect("after").body, before);
+    }
+
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[test]
+    fn couchdb_deleted_page_can_keep_unsaved_editor_text_as_a_copy() {
+        let (_temp, sample, mut h) = window("couchdb-delete-open-page");
+        let app = h.state_mut();
+        let editor = app.editor.as_mut().expect("editor");
+        editor.body = "<p>Unsaved text on a deleted page</p>".into();
+        NoteCraftApp::mark_dirty(editor);
+        let (_, page_file) = notecraft_store::tree::page_file(&sample.html_page).expect("page file");
+        std::fs::remove_file(page_file).expect("apply incoming page deletion");
+        app.check_page_changes();
+        assert!(app.page_conflict);
+        assert!(app.is_dirty());
+        let copy = app.keep_conflicted_copy().expect("recover the editor into a new page");
+        assert_ne!(copy, sample.html_page);
+        assert!(notecraft_store::page::load_page(&copy).expect("recovered page").body.contains("Unsaved text on a deleted page"));
     }
 
     fn show_attachment_prompt(h: &mut H, page: &Path, repair: bool) {

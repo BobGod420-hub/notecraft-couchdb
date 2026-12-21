@@ -51,6 +51,7 @@ pub enum Output {
     None,
     Path(PathBuf),
     Text(String),
+    Json(serde_json::Value),
     Page(Page),
     Versions(Vec<Version>),
     Recycled(Vec<Recycled>),
@@ -1726,6 +1727,19 @@ text (optional): the alt text; empty removes it",
     CommandSpec { id: "voice.draft.set", label: "Review and edit the local transcript", params: "session (required): voice session id\nrevision (required): expected transcript revision\ntext (required): reviewed transcript, at most 64 KiB", changes_tree: false, run: crate::voice::draft },
     CommandSpec { id: "voice.retarget", label: "Choose a new insertion position", params: "session (required): voice session id\ntarget (required): opaque insertion ticket", changes_tree: false, run: crate::voice::retarget },
     CommandSpec { id: "voice.commit", label: "Insert the reviewed local transcript", params: "session (required): voice session id\nrevision (required): approved transcript revision", changes_tree: false, run: crate::voice::commit },
+    CommandSpec { id: "sync.status", label: "Read local CouchDB sync status (optional CouchDB feature)", params: crate::couchdb::PROFILE_PARAM, changes_tree: false, run: crate::couchdb::status },
+    CommandSpec { id: "sync.push", label: "Push local changes to CouchDB (optional CouchDB feature)", params: crate::couchdb::PROFILE_PARAM, changes_tree: false, run: crate::couchdb::push },
+    CommandSpec { id: "sync.pull", label: "Pull remote changes from CouchDB (optional CouchDB feature)", params: crate::couchdb::PROFILE_PARAM, changes_tree: true, run: crate::couchdb::pull },
+    CommandSpec { id: "sync.run", label: "Reconcile local and CouchDB changes (optional CouchDB feature)", params: crate::couchdb::PROFILE_PARAM, changes_tree: true, run: crate::couchdb::run },
+    CommandSpec { id: "sync.conflicts.list", label: "List local CouchDB sync conflicts (optional CouchDB feature)", params: crate::couchdb::PROFILE_PARAM, changes_tree: false, run: crate::couchdb::conflicts },
+    CommandSpec { id: "sync.connection.test", label: "Test access to the configured CouchDB database (optional CouchDB feature)", params: crate::couchdb::PROFILE_PARAM, changes_tree: false, run: crate::couchdb::test_connection },
+    CommandSpec {
+        id: "sync.profile.save",
+        label: "Save a CouchDB profile in local NoteCraft settings (optional CouchDB feature)",
+        params: "profile (required): local CouchDB profile name\nurl (required): CouchDB base URL\ndatabase (required): database name\nusername (required): CouchDB user\nchunk_bytes (optional): upload chunk threshold\nsync_pens (optional): include saved pens\nsync_templates (optional): include saved templates",
+        changes_tree: false,
+        run: crate::couchdb::save_profile,
+    },
 ];
 
 pub fn registry() -> &'static [CommandSpec] {

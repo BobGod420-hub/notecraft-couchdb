@@ -2533,3 +2533,30 @@
 @id	ui.save_preset_title	Зберегти набір стилів
 @id	ui.preset_name	Назва набору налаштувань
 @id	ui.save	Зберегти
+@id	ui.options_couchdb	CouchDB
+@id	ui.couchdb_unavailable	Для налаштування CouchDB потрібна настільна версія з увімкненою синхронізацією CouchDB.
+@id	ui.couchdb_profile	Профіль синхронізації
+@id	ui.couchdb_new_profile	Новий профіль
+@id	ui.couchdb_profile_name	Назва профілю
+@id	ui.couchdb_server_url	URL-адреса сервера
+@id	ui.couchdb_database	База даних
+@id	ui.couchdb_username	Ім’я користувача
+@id	ui.couchdb_chunk_bytes	Розмір частини для передавання (байти)
+@id	ui.couchdb_sync_pens	Синхронізувати збережені пера
+@id	ui.couchdb_sync_templates	Синхронізувати збережені шаблони
+@id	ui.couchdb_save_profile	Зберегти профіль
+@id	ui.couchdb_access	Підключення та синхронізація
+@id	ui.couchdb_password	Пароль
+@id	ui.couchdb_password_hint	Пароль зберігається в системному сховищі облікових даних. Спочатку збережіть профіль.
+@id	ui.couchdb_save_password	Зберегти пароль
+@id	ui.couchdb_test_connection	Перевірити підключення
+@id	ui.couchdb_sync_now	Синхронізувати зараз
+@id	ui.couchdb_working	Виконується операція CouchDB...
+@id	ui.couchdb_load_failed	Не вдалося прочитати профілі CouchDB.
+@id	ui.couchdb_save_failed	Перевірте поля профілю CouchDB.
+@id	ui.couchdb_operation_failed	Не вдалося завершити операцію CouchDB.
+@id	ui.couchdb_duplicate_profile	Такий профіль уже існує. Виберіть його зі списку, щоб відредагувати.
+@id	ui.couchdb_profile_saved	Профіль збережено.
+@id	ui.couchdb_password_saved	Пароль збережено.
+@id	ui.couchdb_connected	Встановлено підключення до налаштованої бази даних CouchDB.
+@id	ui.couchdb_sync_result	Передано: {pushed}, завантажено: {pulled}, конфліктів: {conflicts}, файлів для повторної спроби: {retry}.

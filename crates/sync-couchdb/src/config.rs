@@ -1,0 +1,202 @@
+//! Profiles contain connection metadata only. Passwords come from the OS or environment.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use url::Url;
+use zeroize::Zeroizing;
+
+use crate::state;
+
+pub(crate) const MAX_CHUNK: usize = 16 * 1024 * 1024;
+const DEFAULT_CHUNK: usize = 4 * 1024 * 1024;
+const MIN_CHUNK: usize = 64 * 1024;
+const PASSWORD_ENV: &str = "NOTECRAFT_COUCHDB_PASSWORD";
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Config {
+    profiles: BTreeMap<String, Profile>,
+}
+
+/// The non-secret fields of an existing or new sync profile.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    pub url: String,
+    pub database: String,
+    pub username: String,
+    #[serde(default = "default_chunk")]
+    pub chunk_bytes: usize,
+    #[serde(default)]
+    pub sync_pens: bool,
+    #[serde(default)]
+    pub sync_templates: bool,
+}
+
+fn default_chunk() -> usize {
+    DEFAULT_CHUNK
+}
+
+pub(crate) fn profile_dir(settings: &Path) -> &Path {
+    settings.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new("."))
+}
+
+fn validate_name(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.len() > 63 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
+        return Err("invalid CouchDB profile name".into());
+    }
+    Ok(())
+}
+
+fn read(dir: &Path, allow_missing: bool) -> Result<Config, String> {
+    let text = match fs::read_to_string(dir.join("couchdb.toml")) {
+        Ok(text) => text,
+        Err(e) if allow_missing && e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
+        Err(e) => return Err(format!("cannot read couchdb.toml: {}", e.kind())),
+    };
+    // A parse error can quote a line containing a misplaced secret.
+    toml::from_str(&text).map_err(|_| "invalid couchdb.toml; check the CouchDB profile schema".into())
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            database: String::new(),
+            username: String::new(),
+            chunk_bytes: DEFAULT_CHUNK,
+            sync_pens: false,
+            sync_templates: false,
+        }
+    }
+}
+
+impl Profile {
+    pub(crate) fn load(dir: &Path, name: &str) -> Result<(Self, Url), String> {
+        validate_name(name)?;
+        let profile = read(dir, false)?.profiles.remove(name).ok_or("unknown CouchDB profile")?;
+        let url = profile.database_url()?;
+        Ok((profile, url))
+    }
+
+    /// Reads the saved profiles for the active settings location.
+    pub fn list(settings: &Path) -> Result<BTreeMap<String, Self>, String> {
+        Ok(read(profile_dir(settings), true)?.profiles)
+    }
+
+    /// Validates and atomically saves a single profile, preserving the other profiles.
+    pub fn save(self, settings: &Path, name: &str) -> Result<(), String> {
+        use std::io::Write;
+
+        validate_name(name)?;
+        self.database_url()?;
+        let dir = profile_dir(settings);
+        let _lock =
+            state::lock(&dir.join("couchdb-state"), "profiles").map_err(|_| "CouchDB profiles are busy or the settings folder is unavailable")?;
+        let mut config = read(dir, true)?;
+        config.profiles.insert(name.into(), self);
+        let path = dir.join("couchdb.toml");
+        let mut staged = state::stage_beside(&path)?;
+        let text = toml::to_string_pretty(&config).map_err(|_| "cannot encode CouchDB profiles")?;
+        staged.write_all(text.as_bytes()).map_err(|_| "cannot write CouchDB profiles")?;
+        state::install(staged, &path)
+    }
+
+    /// Stores a password for a saved profile using the same native credential entry as sync.
+    pub fn store_password(settings: &Path, name: &str, password: &str) -> Result<(), String> {
+        if password.is_empty() {
+            return Err("CouchDB password is empty".into());
+        }
+        let (profile, _) = Self::load(profile_dir(settings), name)?;
+        profile
+            .entry(name)
+            .and_then(|entry| entry.set_password(password))
+            .map_err(|_| "cannot save the CouchDB password in the OS credential store".into())
+    }
+
+    fn database_url(&self) -> Result<Url, String> {
+        let mut url = Url::parse(&self.url).map_err(|_| "invalid CouchDB server URL")?;
+        let loopback = match url.host() {
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+            Some(url::Host::Domain(domain)) => domain == "localhost",
+            None => false,
+        };
+        if url.host().is_none()
+            || !(url.scheme() == "https" || url.scheme() == "http" && loopback)
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err("CouchDB URL requires HTTPS (HTTP is allowed on loopback), without credentials, query, or fragment".into());
+        }
+        if !self.database.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            || !self.database.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+            || self.database.len() > 238
+        {
+            return Err("invalid CouchDB database name".into());
+        }
+        if self.username.is_empty() || self.username.contains(':') || self.username.chars().any(char::is_control) {
+            return Err("invalid CouchDB username".into());
+        }
+        if !(MIN_CHUNK..=MAX_CHUNK).contains(&self.chunk_bytes) {
+            return Err(format!("chunk_bytes must be between {MIN_CHUNK} and {MAX_CHUNK}"));
+        }
+        url.path_segments_mut().map_err(|()| "invalid CouchDB server URL")?.pop_if_empty().push(&self.database);
+        Ok(url)
+    }
+
+    fn entry(&self, name: &str) -> keyring::Result<keyring::Entry> {
+        keyring::Entry::new(&format!("NoteCraft CouchDB {name}"), &self.username)
+    }
+
+    pub(crate) fn password(&self, name: &str) -> Result<Zeroizing<String>, String> {
+        let password = match std::env::var(PASSWORD_ENV) {
+            Ok(value) => value,
+            Err(std::env::VarError::NotPresent) => self
+                .entry(name)
+                .and_then(|entry| entry.get_password())
+                .map_err(|_| format!("CouchDB password unavailable in the OS credential store; set {PASSWORD_ENV} for headless use"))?,
+            Err(std::env::VarError::NotUnicode(_)) => return Err(format!("{PASSWORD_ENV} must be UTF-8")),
+        };
+        if password.is_empty() {
+            return Err("CouchDB password is empty".into());
+        }
+        Ok(Zeroizing::new(password))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use notecraft_store::testing::TempDir;
+
+    #[test]
+    fn saves_one_profile_and_does_not_replace_a_valid_config_on_error() {
+        let temp = TempDir::new("couchdb-profiles");
+        let settings = temp.path().join("settings.toml");
+        let office =
+            Profile { url: "https://office.example.invalid".into(), database: "notes".into(), username: "alice".into(), ..Profile::default() };
+        let travel = Profile { database: "travel".into(), sync_pens: true, ..office.clone() };
+        office.clone().save(&settings, "office").expect("save office");
+        travel.clone().save(&settings, "travel").expect("save travel");
+        let invalid = Profile { url: "https://alice:fixture-secret@office.example.invalid".into(), ..office.clone() };
+        assert!(invalid.save(&settings, "office").is_err());
+        assert_eq!(Profile::list(&settings).expect("profiles"), BTreeMap::from([("office".into(), office), ("travel".into(), travel)]));
+        assert!(!fs::read_to_string(temp.path().join("couchdb.toml")).expect("config").contains("fixture-secret"));
+    }
+
+    #[test]
+    fn saving_refuses_to_replace_a_malformed_existing_config() {
+        let temp = TempDir::new("couchdb-malformed-profiles");
+        let config = temp.path().join("couchdb.toml");
+        fs::write(&config, "[profiles.office").expect("fixture");
+        let profile = Profile { url: "https://example.invalid".into(), database: "notes".into(), username: "alice".into(), ..Profile::default() };
+        assert!(profile.save(&temp.path().join("settings.toml"), "office").is_err());
+        assert_eq!(fs::read_to_string(config).expect("preserved file"), "[profiles.office");
+    }
+}

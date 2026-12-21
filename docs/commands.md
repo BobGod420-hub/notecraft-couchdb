@@ -654,3 +654,65 @@ Parameters:
 - session (required): voice session id
 - revision (required): approved transcript revision
 
+## `sync.status`
+
+Read local CouchDB sync status (optional CouchDB feature).
+
+Parameters:
+
+- profile (required): local CouchDB profile name
+
+## `sync.push`
+
+Push local changes to CouchDB (optional CouchDB feature).
+
+Parameters:
+
+- profile (required): local CouchDB profile name
+
+## `sync.pull`
+
+Pull remote changes from CouchDB (optional CouchDB feature) (changes the tree).
+
+Parameters:
+
+- profile (required): local CouchDB profile name
+
+## `sync.run`
+
+Reconcile local and CouchDB changes (optional CouchDB feature) (changes the tree).
+
+Parameters:
+
+- profile (required): local CouchDB profile name
+
+## `sync.conflicts.list`
+
+List local CouchDB sync conflicts (optional CouchDB feature).
+
+Parameters:
+
+- profile (required): local CouchDB profile name
+
+## `sync.connection.test`
+
+Test access to the configured CouchDB database (optional CouchDB feature).
+
+Parameters:
+
+- profile (required): local CouchDB profile name
+
+## `sync.profile.save`
+
+Save a CouchDB profile in local NoteCraft settings (optional CouchDB feature).
+
+Parameters:
+
+- profile (required): local CouchDB profile name
+- url (required): CouchDB base URL
+- database (required): database name
+- username (required): CouchDB user
+- chunk_bytes (optional): upload chunk threshold
+- sync_pens (optional): include saved pens
+- sync_templates (optional): include saved templates
+

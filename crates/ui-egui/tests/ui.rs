@@ -27138,6 +27138,62 @@ fn open_options(h: &mut Harness<'_, NoteCraftApp>, category: &str) {
     pump(h);
 }
 
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[test]
+fn couchdb_options_edit_and_validate_existing_profiles() {
+    use egui::accesskit::Role;
+
+    let (temp, app, _) = sample_app("couchdb-options");
+    let config = temp.path().join("couchdb.toml");
+    let original = concat!(
+        "[profiles.office]\nurl = \"https://old.example.invalid\"\ndatabase = \"notes\"\nusername = \"alice\"\n",
+        "[profiles.travel]\nurl = \"https://travel.example.invalid\"\ndatabase = \"travel-notes\"\nusername = \"alice\"\n",
+    );
+    std::fs::write(&config, original).expect("existing profiles");
+    let mut h = sized_harness(app, LIGHT, egui::vec2(1440.0, 1000.0));
+    open_options(&mut h, "CouchDB");
+    let input = |h: &mut Harness<'_, NoteCraftApp>, value: &str| {
+        let at = h.get_by_role_and_label(Role::TextInput, "Server URL").rect().center();
+        ask(h, "ui.click", json!({"x": at.x, "y": at.y})).expect("focus server URL");
+        settle(h);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        pump(h);
+        h.get_by_role_and_label(Role::TextInput, "Server URL").type_text(value);
+        settle(h);
+        assert_eq!(h.get_by_role_and_label(Role::TextInput, "Server URL").value().as_deref(), Some(value));
+    };
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Server URL").value().as_deref(), Some("https://old.example.invalid"));
+    input(&mut h, "http://untrusted.example.invalid");
+    h.get_by_role_and_label(Role::Button, "Save profile").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Check the CouchDB profile fields.").is_some());
+    assert_eq!(std::fs::read_to_string(&config).expect("unchanged config"), original);
+    input(&mut h, "https://new.example.invalid");
+    h.get_by_role_and_label(Role::Button, "Save profile").click();
+    settle(&mut h);
+    let saved = std::fs::read_to_string(&config).expect("saved config");
+    assert!(saved.contains("https://new.example.invalid"));
+    assert!(saved.contains("https://travel.example.invalid"));
+    h.get_by_role_and_label(Role::PasswordInput, "Password");
+    h.state_mut().close_backstage();
+    pump(&mut h);
+    open_options(&mut h, "CouchDB");
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Server URL").value().as_deref(), Some("https://new.example.invalid"));
+    input(&mut h, "https://discarded.example.invalid");
+    h.state_mut().close_backstage();
+    pump(&mut h);
+    open_options(&mut h, "CouchDB");
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Server URL").value().as_deref(), Some("https://new.example.invalid"));
+    if std::env::var_os("NOTECRAFT_UI_VISUAL_DIR").is_some() {
+        let _pixels = support::gui::pixel_test();
+        review(&mut h, "couchdb-options-light");
+        ask(&mut h, "ui.theme", json!({"mode": "dark"})).expect("dark theme");
+        h.set_size(egui::vec2(440.0, 800.0));
+        settle(&mut h);
+        review(&mut h, "couchdb-options-dark-narrow");
+    }
+}
+
 /// The File tab redesign: each Options category shows its own settings and none of another's,
 /// and the category stays as it was left when File is closed and opened again.
 #[test]

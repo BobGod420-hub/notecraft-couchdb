@@ -2432,6 +2432,33 @@
 @id	ui.options_pen_and_input	Pen and input
 @id	ui.options_notebooks	Notebooks
 @id	ui.options_updates	Updates
+@id	ui.options_couchdb	CouchDB
+@id	ui.couchdb_unavailable	CouchDB setup requires a desktop build with CouchDB sync enabled.
+@id	ui.couchdb_profile	Sync profile
+@id	ui.couchdb_new_profile	New profile
+@id	ui.couchdb_profile_name	Profile name
+@id	ui.couchdb_server_url	Server URL
+@id	ui.couchdb_database	Database
+@id	ui.couchdb_username	Username
+@id	ui.couchdb_chunk_bytes	Upload chunk size (bytes)
+@id	ui.couchdb_sync_pens	Sync saved pens
+@id	ui.couchdb_sync_templates	Sync saved templates
+@id	ui.couchdb_save_profile	Save profile
+@id	ui.couchdb_access	Connection and sync
+@id	ui.couchdb_password	Password
+@id	ui.couchdb_password_hint	Stored in your system credential store. Save the profile first.
+@id	ui.couchdb_save_password	Save password
+@id	ui.couchdb_test_connection	Test connection
+@id	ui.couchdb_sync_now	Sync now
+@id	ui.couchdb_working	Working with CouchDB...
+@id	ui.couchdb_load_failed	Could not read CouchDB profiles.
+@id	ui.couchdb_save_failed	Check the CouchDB profile fields.
+@id	ui.couchdb_operation_failed	The CouchDB operation could not finish.
+@id	ui.couchdb_duplicate_profile	That profile already exists. Select it from the list to edit it.
+@id	ui.couchdb_profile_saved	Profile saved.
+@id	ui.couchdb_password_saved	Password saved.
+@id	ui.couchdb_connected	Connected to the configured CouchDB database.
+@id	ui.couchdb_sync_result	Uploaded {pushed}, downloaded {pulled}, conflicts {conflicts}, files to retry {retry}.
 @id	ui.options_privacy	Privacy and diagnostics
 @id	ui.options_reset	Reset
 @id	ui.language_and_region	Language and region

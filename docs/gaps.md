@@ -3,6 +3,12 @@
 Last reviewed: 2026-12-11. An honest list of what is missing or unproven. Remove an item when
 it is fixed and tested, not when it is promised.
 
+## Optional CouchDB sync
+
+CouchDB sync v1 treats NFC and NFD spellings as different paths. Chunk
+garbage collection and standalone page ink sync are deferred. See the
+[CouchDB sync guide](couchdb-sync.md) for the file scope and setup.
+
 ## Browser demo storage
 
 The standalone demo and invitation sessions keep notebook files only in the current tab.

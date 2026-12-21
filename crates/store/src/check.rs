@@ -70,8 +70,32 @@ fn walk(dir: &Path, base_len: usize, report: &mut Report, ids: &mut HashMap<Stri
             }
         }
     }
+    check_asset_conflicts(&dir.join("assets"), report);
     for c in child_dirs(dir) {
         walk(&c, base_len, report, ids);
+    }
+}
+
+fn check_asset_conflicts(dir: &Path, report: &mut Report) {
+    if !fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink()) {
+        return;
+    }
+    // A directory junction can look like a real directory on Windows. Do not follow a
+    // redirected attachment folder, including one that links back to a checked ancestor.
+    let expected = dir.parent().zip(dir.file_name()).and_then(|(parent, name)| parent.canonicalize().ok().map(|p| p.join(name)));
+    if dir.canonicalize().ok().as_ref() != expected.as_ref() || expected.is_none() {
+        return;
+    }
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if let Ok(kind) = entry.file_type() {
+                if kind.is_dir() {
+                    check_asset_conflicts(&entry.path(), report);
+                } else if kind.is_file() && names::is_couchdb_conflict(&entry.file_name().to_string_lossy()) {
+                    problem(report, &entry.path(), "possible sync conflict copy");
+                }
+            }
+        }
     }
 }
 
@@ -99,6 +123,22 @@ mod tests {
         let r = check_tree(&nb);
         assert_eq!(r.nodes, 4);
         assert!(r.problems.is_empty(), "{:?}", r.problems);
+    }
+
+    #[test]
+    fn finds_couchdb_asset_conflict_copies() {
+        let t = TempDir::new("check-couchdb");
+        let (s, nb) = notebook(&t);
+        let page = ops::create_node(&nb, "Page", NodeKind::Page, None, &s).expect("page");
+        let assets = page.join("assets");
+        fs::create_dir_all(&assets).expect("assets");
+        let conflict = assets.join("photo-couchdb-0123456789abcdef.png");
+        fs::write(&conflict, b"conflicting attachment").expect("conflict");
+        fs::write(assets.join("photo.png"), b"original attachment").expect("original");
+        let report = check_tree(&nb);
+        assert_eq!(report.problems.len(), 1);
+        assert_eq!(report.problems[0].path, conflict);
+        assert!(report.problems[0].message.contains("sync conflict copy"));
     }
 
     #[test]

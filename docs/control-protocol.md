@@ -79,6 +79,13 @@ commands are an exception: preparing, writing or cancelling an export never save
 the requested scope, unless an explicit editor snapshot is supplied. Paths in replies from
 the headless runner are redacted.
 
+The optional [CouchDB sync commands](couchdb-sync.md) use the configured
+notebooks root on disk. They leave the open editor alone when dispatched.
+Transfers run in the background and answer the control request once they
+finish. The control response can wait up to ten minutes, after which the
+worker can still be active. The window uses its normal recovery flow for incoming edits that
+overlap unsaved text or ink.
+
 ### What `pen` reports
 
 `{"seen": false, "pressure": 1.0, "hardest": 0.0, "readings": 0}` until a device reports a

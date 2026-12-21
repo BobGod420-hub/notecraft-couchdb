@@ -2533,3 +2533,30 @@
 @id	ui.save_preset_title	სტილის წინასწარი პარამეტრის შენახვა
 @id	ui.preset_name	წინასწარი პარამეტრის სახელი
 @id	ui.save	შენახვა
+@id	ui.options_couchdb	CouchDB
+@id	ui.couchdb_unavailable	CouchDB-ის მოსაწყობად საჭიროა კომპიუტერის ვერსია, რომელშიც ჩართულია CouchDB-ის სინქრონიზაცია.
+@id	ui.couchdb_profile	სინქრონიზაციის პროფილი
+@id	ui.couchdb_new_profile	ახალი პროფილი
+@id	ui.couchdb_profile_name	პროფილის სახელი
+@id	ui.couchdb_server_url	სერვერის URL
+@id	ui.couchdb_database	მონაცემთა ბაზა
+@id	ui.couchdb_username	მომხმარებლის სახელი
+@id	ui.couchdb_chunk_bytes	ატვირთვის ნაწილის ზომა (ბაიტებში)
+@id	ui.couchdb_sync_pens	შენახული კალმების სინქრონიზაცია
+@id	ui.couchdb_sync_templates	შენახული შაბლონების სინქრონიზაცია
+@id	ui.couchdb_save_profile	პროფილის შენახვა
+@id	ui.couchdb_access	კავშირი და სინქრონიზაცია
+@id	ui.couchdb_password	პაროლი
+@id	ui.couchdb_password_hint	პაროლი ინახება სისტემის ავტორიზაციის მონაცემთა საცავში. ჯერ შეინახეთ პროფილი.
+@id	ui.couchdb_save_password	პაროლის შენახვა
+@id	ui.couchdb_test_connection	კავშირის შემოწმება
+@id	ui.couchdb_sync_now	სინქრონიზაცია ახლა
+@id	ui.couchdb_working	CouchDB-ის ოპერაცია მიმდინარეობს...
+@id	ui.couchdb_load_failed	CouchDB-ის პროფილების წაკითხვა ვერ მოხერხდა.
+@id	ui.couchdb_save_failed	შეამოწმეთ CouchDB-ის პროფილის ველები.
+@id	ui.couchdb_operation_failed	CouchDB-ის ოპერაცია ვერ დასრულდა.
+@id	ui.couchdb_duplicate_profile	ეს პროფილი უკვე არსებობს. შესაცვლელად აირჩიეთ სიიდან.
+@id	ui.couchdb_profile_saved	პროფილი შენახულია.
+@id	ui.couchdb_password_saved	პაროლი შენახულია.
+@id	ui.couchdb_connected	კავშირი დამყარდა მითითებულ CouchDB-ის მონაცემთა ბაზასთან.
+@id	ui.couchdb_sync_result	ატვირთული: {pushed}, ჩამოტვირთული: {pulled}, კონფლიქტები: {conflicts}, ხელახლა საცდელი ფაილები: {retry}.

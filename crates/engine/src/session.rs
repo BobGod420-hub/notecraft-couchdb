@@ -287,8 +287,11 @@ impl Session {
 
     /// The origin is supplied by trusted native code, never by serialized command parameters.
     pub fn run_with_origin(&mut self, id: &str, params: &Params, origin: crate::InvocationOrigin) -> Result<Output, EngineError> {
-        let writer = notecraft_store::coordination::writer(&self.root)?;
-        let _write = writer.lock().map_err(|_| StoreError::invalid("the notebook writer is unavailable"))?;
+        // Sync takes the writer around individual local snapshots and applies. It can wait
+        // for the server without preventing ordinary notebook commands or background saves.
+        let writer = (!crate::is_couchdb_command(id)).then(|| notecraft_store::coordination::writer(&self.root)).transpose()?;
+        let _write =
+            writer.as_ref().map(|writer| writer.lock().map_err(|_| StoreError::invalid("the notebook writer is unavailable"))).transpose()?;
         let previous = std::mem::replace(&mut self.invocation_origin, origin);
         let result = self.run_locked(id, params);
         self.invocation_origin = previous;
@@ -304,6 +307,9 @@ impl Session {
         page: &Path,
         expected: &str,
     ) -> Result<(Output, Option<notecraft_store::coordination::Snapshot>), EngineError> {
+        if crate::is_couchdb_command(id) {
+            return Err(EngineError::BadParam("run CouchDB sync outside a page edit transaction".into()));
+        }
         let writer = notecraft_store::coordination::writer(&self.root)?;
         let _write = writer.lock().map_err(|_| StoreError::invalid("the notebook writer is unavailable"))?;
         if notecraft_store::page::load_page(page)?.body != expected {
