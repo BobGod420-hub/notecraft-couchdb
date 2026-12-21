@@ -35,6 +35,9 @@ const DEBOUNCE: Duration = Duration::from_millis(500);
 const BACKOFF_START: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
 const LOCK_RETRY: Duration = Duration::from_millis(500);
+/// Floor between live reconciles, so metadata churn cannot keep transfers
+/// near-continuous and starve manual syncs of the root lock.
+const MIN_RECONCILE_INTERVAL: Duration = Duration::from_secs(5);
 
 type Fingerprint = BTreeMap<String, (u64, i64, u32)>;
 
@@ -114,12 +117,24 @@ fn run(sync: Sync, stop: &AtomicBool, events: &Sender<LiveEvent>) {
         Ok(()) => Debouncer::new(before),
         Err(()) => Debouncer::new(Fingerprint::new()),
     };
+    let mut last_reconcile_end = started.elapsed();
     while !stop.load(Ordering::SeqCst) {
         let step = poll_once(&sync, &mut debouncer, started.elapsed());
         match step {
             Ok(true) => {
+                // Bound reconcile churn: hold off until the minimum interval
+                // since the last reconcile has passed, then poll again so the
+                // signal is re-observed rather than acted on stale.
+                if let Some(wait) = reconcile_wait(last_reconcile_end, started.elapsed()) {
+                    if !sleep_unless_stopped(stop, wait) {
+                        return;
+                    }
+                    continue;
+                }
                 let before = sync.local_fingerprint().unwrap_or_default();
-                if reconcile(&sync, events).is_ok() {
+                let reconciled = reconcile(&sync, events).is_ok();
+                last_reconcile_end = started.elapsed();
+                if reconciled {
                     backoff = BACKOFF_START;
                     debouncer.mark_synced(before);
                 } else if !sleep_unless_stopped(stop, backoff) {
@@ -143,6 +158,13 @@ fn run(sync: Sync, stop: &AtomicBool, events: &Sender<LiveEvent>) {
             }
         }
     }
+}
+
+/// How long to wait before the next reconcile may start, if the minimum
+/// interval since the last one ended has not passed yet.
+fn reconcile_wait(last_reconcile_end: Duration, now: Duration) -> Option<Duration> {
+    let elapsed = now.saturating_sub(last_reconcile_end);
+    (elapsed < MIN_RECONCILE_INTERVAL).then(|| MIN_RECONCILE_INTERVAL - elapsed)
 }
 
 /// One poll slice. Returns true when a reconcile should run now.
@@ -185,6 +207,15 @@ mod tests {
 
     fn marks(entries: &[(&str, u64)]) -> Fingerprint {
         entries.iter().map(|(path, len)| (path.to_string(), (*len, 1, 0))).collect()
+    }
+
+    #[test]
+    fn reconciles_respect_the_minimum_interval() {
+        let end = Duration::from_secs(10);
+        assert_eq!(reconcile_wait(end, end), Some(MIN_RECONCILE_INTERVAL), "immediately after a reconcile, the full interval remains");
+        assert_eq!(reconcile_wait(end, end + Duration::from_secs(2)), Some(Duration::from_secs(3)));
+        assert_eq!(reconcile_wait(end, end + MIN_RECONCILE_INTERVAL), None, "interval elapsed, reconcile may run");
+        assert_eq!(reconcile_wait(end, end + Duration::from_secs(60)), None);
     }
 
     #[test]

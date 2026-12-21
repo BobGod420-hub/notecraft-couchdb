@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -83,12 +84,42 @@ impl State {
     }
 }
 
-pub(crate) fn lock(dir: &Path, root_id: &str) -> Result<File, String> {
+pub(crate) const LOCK_BUSY: &str = "CouchDB sync is already running for this notebooks folder or its lock is unavailable";
+const LOCK_WAIT_POLL: Duration = Duration::from_millis(250);
+
+fn lock_file(dir: &Path, root_id: &str) -> Result<File, String> {
     fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     let path = dir.join(format!("{root_id}.lock"));
-    let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path).map_err(|e| io_error(&path, &e))?;
-    file.try_lock().map_err(|_| "CouchDB sync is already running for this notebooks folder or its lock is unavailable")?;
+    OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path).map_err(|e| io_error(&path, &e))
+}
+
+pub(crate) fn lock(dir: &Path, root_id: &str) -> Result<File, String> {
+    let file = lock_file(dir, root_id)?;
+    file.try_lock().map_err(|_| LOCK_BUSY)?;
     Ok(file)
+}
+
+/// Waits for the root lock instead of failing on first contention.
+///
+/// Manual syncs use this so a live reconcile already in flight finishes
+/// first. The live worker keeps the immediate `lock` above and retries on
+/// its own schedule.
+pub(crate) fn lock_wait(dir: &Path, root_id: &str, timeout: Duration) -> Result<File, String> {
+    let file = lock_file(dir, root_id)?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                let now = Instant::now();
+                if now >= deadline {
+                    return Err("CouchDB sync is still running for this notebooks folder; wait for it to finish and try again".into());
+                }
+                std::thread::sleep(LOCK_WAIT_POLL.min(deadline - now));
+            }
+            Err(std::fs::TryLockError::Error(_)) => return Err(LOCK_BUSY.into()),
+        }
+    }
 }
 
 pub(crate) fn stage_beside(path: &Path) -> Result<NamedTempFile, String> {
@@ -147,5 +178,31 @@ mod tests {
         assert!(lock(temp.path(), "other-root").is_ok());
         drop(first);
         assert!(lock(temp.path(), "same-root").is_ok());
+    }
+
+    #[test]
+    fn lock_wait_waits_out_a_briefly_held_lock() {
+        let temp = TempDir::new("couchdb-lock-wait");
+        let held = lock(temp.path(), "same-root").expect("held lock");
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+        });
+        let started = Instant::now();
+        let acquired = lock_wait(temp.path(), "same-root", Duration::from_secs(5)).expect("waited lock");
+        assert!(started.elapsed() >= Duration::from_millis(250), "lock_wait returned before the holder released");
+        drop(acquired);
+        releaser.join().expect("releaser thread");
+    }
+
+    #[test]
+    fn lock_wait_gives_up_after_the_timeout() {
+        let temp = TempDir::new("couchdb-lock-timeout");
+        let _held = lock(temp.path(), "same-root").expect("held lock");
+        let started = Instant::now();
+        let error = lock_wait(temp.path(), "same-root", Duration::from_millis(300)).expect_err("held lock must time out");
+        assert!(error.contains("still running"), "unexpected timeout message: {error}");
+        assert!(started.elapsed() >= Duration::from_millis(300));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

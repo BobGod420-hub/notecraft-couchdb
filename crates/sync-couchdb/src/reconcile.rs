@@ -105,6 +105,17 @@ impl Sync {
 
     pub fn transfer(&self, direction: Direction) -> Result<Value, String> {
         let _sync_lock = state::lock(&self.state_dir, &self.root_id)?;
+        self.transfer_with_lock(direction)
+    }
+
+    /// Manual transfer entry point: waits for an in-flight live reconcile
+    /// to release the root lock instead of failing on contention.
+    pub fn transfer_wait(&self, direction: Direction, timeout: std::time::Duration) -> Result<Value, String> {
+        let _sync_lock = state::lock_wait(&self.state_dir, &self.root_id, timeout)?;
+        self.transfer_with_lock(direction)
+    }
+
+    fn transfer_with_lock(&self, direction: Direction) -> Result<Value, String> {
         let mut state = State::load(&self.state_file)?;
         let client = Client::new(&self.profile, &self.name, self.db.clone())?;
         let mut scan = paths::scan(&self.root, self.profile.sync_pens, self.profile.sync_templates)?;
@@ -497,6 +508,45 @@ mod tests {
         assert_eq!(decide(Direction::Both, None, Some(&edited), Some(&base)), Action::Pull { conflict: true });
         assert_eq!(decide(Direction::Push, None, Some(&edited), Some(&base)), Action::NeedsPull);
         assert_eq!(decide(Direction::Pull, Some("first"), Some(&deleted), Some(&base)), Action::Pull { conflict: false });
+    }
+
+    #[test]
+    fn manual_transfer_waits_for_a_live_reconcile_lock() {
+        use std::time::{Duration, Instant};
+
+        use notecraft_store::testing::TempDir;
+
+        let temp = TempDir::new("couchdb-manual-wait");
+        let root = temp.path().join("notebooks");
+        fs::create_dir_all(&root).expect("notebooks root");
+        let state_dir = temp.path().join("couchdb-state");
+        let sync = Sync {
+            root,
+            name: "integration".into(),
+            profile: Profile { url: "http://127.0.0.1:9".into(), database: "notecraft-test".into(), username: "admin".into(), ..Profile::default() },
+            db: Url::parse("http://127.0.0.1:9/notecraft-test").expect("db url"),
+            state_file: state::state_path(&state_dir, "scope"),
+            state_dir: state_dir.clone(),
+            root_id: "same-root".into(),
+        };
+        // A live reconcile holds the root lock: the immediate path fails...
+        let held = state::lock(&state_dir, "same-root").expect("held lock");
+        let immediate = sync.transfer(Direction::Both).expect_err("immediate transfer must see the lock");
+        assert!(immediate.contains("already running"), "unexpected immediate error: {immediate}");
+        // ...while the manual path waits for the holder to finish, then
+        // proceeds past the lock (it fails later, on credentials/network,
+        // against the deliberately unreachable server).
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+        });
+        let started = Instant::now();
+        let waited = sync.transfer_wait(Direction::Both, Duration::from_secs(5));
+        assert!(started.elapsed() >= Duration::from_millis(250), "manual transfer did not wait for the lock");
+        if let Err(error) = &waited {
+            assert!(!error.contains("already running") && !error.contains("still running"), "manual transfer still failed on the lock: {error}");
+        }
+        releaser.join().expect("releaser thread");
     }
 
     #[test]

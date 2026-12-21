@@ -120,9 +120,11 @@ fn execute(session: &Session, params: &Params, action: Action) -> Result<Output,
     let result = match action {
         Action::Status => sync.status(),
         Action::Conflicts => sync.conflicts(),
-        Action::Push => sync.transfer(Direction::Push),
-        Action::Pull => sync.transfer(Direction::Pull),
-        Action::Reconcile => sync.transfer(Direction::Both),
+        // Manual transfers wait out an in-flight live reconcile instead of
+        // failing on the root lock; the live worker keeps the immediate path.
+        Action::Push => sync.transfer_wait(Direction::Push, std::time::Duration::from_secs(30)),
+        Action::Pull => sync.transfer_wait(Direction::Pull, std::time::Duration::from_secs(30)),
+        Action::Reconcile => sync.transfer_wait(Direction::Both, std::time::Duration::from_secs(30)),
         Action::TestConnection => sync.test_connection(),
         Action::SaveProfile => return Err(EngineError::BadParam("invalid CouchDB transfer action".into())),
     };
