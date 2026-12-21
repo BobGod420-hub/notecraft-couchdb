@@ -2576,3 +2576,5 @@
 @id	ui.couchdb_progress_discovering	[[RLI]]$$$Checking local and remote files...@@@[[PDI]]
 @id	ui.couchdb_progress_files	[[RLI]]$$$Files checked: {checked} / {total}@@@[[PDI]]
 @id	ui.couchdb_progress_checkpoint	[[RLI]]$$$Saving sync checkpoint...@@@[[PDI]]
+@id	ui.section_lock_discard_about	[[RLI]]$$$You can keep editing, or discard unsaved changes and lock the section with its last saved content.@@@[[PDI]]
+@id	ui.section_lock_discard	[[RLI]]$$$Discard changes and lock@@@[[PDI]]
