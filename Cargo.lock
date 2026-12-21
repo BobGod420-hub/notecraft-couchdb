@@ -4323,6 +4323,7 @@ dependencies = [
  "notecraft-text",
  "rfd",
  "rustix 1.1.6",
+ "same-file",
  "semver",
  "serde_json",
  "sha2",

@@ -2304,10 +2304,33 @@ fn drawing_over_text_keeps_ink_above_the_page_without_editing_words() {
     let (x, y) = (origin[0].as_f64().unwrap_or_default() + 70.0, origin[1].as_f64().unwrap_or_default() + 24.0);
     ask(&mut h, "ui.press", json!({"x": x, "y": y})).expect("start ink on words");
     pump(&mut h);
-    ask(&mut h, "ui.move", json!({"x": x + 36.0, "y": y + 4.0})).expect("draw over words");
-    pump(&mut h);
+    for step in 1..=4 {
+        ask(&mut h, "ui.move", json!({"x": x + 9.0 * f64::from(step), "y": y + f64::from(step)})).expect("draw over words");
+        pump(&mut h);
+    }
     ask(&mut h, "ui.release", json!({"x": x + 36.0, "y": y + 4.0})).expect("finish ink");
-    settle(&mut h);
+    settle_saved(&mut h);
+    // Read the finished stroke from the live drawing, without reopening the saved file.
+    let live = last_stroke(&mut h);
+    assert!(live.len() >= 2, "the drag has at least two pen readings: {live:?}");
+
+    let saved = notecraft_store::page::load_page(&sample.html_page).expect("saved HTML page");
+    assert_eq!(saved.body.matches("<img src=\"ink.svg\" alt=\"Ink\">").count(), 1, "the saved page names its drawing once");
+    let svg = std::fs::read_to_string(sample.html_page.join("ink.svg")).expect("the saved ink layer");
+    let (drawing, lost) = notecraft_ink::svg::read(&svg).expect("the ink layer opens");
+    assert_eq!((drawing.strokes.len(), lost), (1, 0), "the overlay saves one readable stroke");
+    let dabs = &drawing.strokes[0].dabs;
+    assert_eq!(dabs.len(), live.len(), "the saved stroke keeps every pen reading");
+    // The SVG writes coordinates to two decimal places.
+    const SVG_ROUNDING: f32 = 0.006;
+    for (index, (dab, &(x, y))) in dabs.iter().zip(&live).enumerate() {
+        assert!(
+            (dab.x - x).abs() <= SVG_ROUNDING && (dab.y - y).abs() <= SVG_ROUNDING,
+            "saved pen reading {index} moved from ({x}, {y}) to ({}, {})",
+            dab.x,
+            dab.y
+        );
+    }
 
     let state = ask(&mut h, "ui.inspect", json!({})).expect("inspect overlay drawing");
     assert_eq!(state.pointer("/ink/strokes").and_then(Value::as_u64), Some(1), "the overlay owns the drag: {state}");
@@ -3265,6 +3288,101 @@ fn a_selection_can_be_made_inside_an_arabic_line() {
     assert_ne!(at3, 0, "and the caret is still in the line");
 }
 
+/// Issue #1068: typing on a line with a tag marker writes the words after the marker, once,
+/// in both page formats. It once showed the marker as words and added a new one on every key:
+/// `#important #iemportant #wimportant q`. Both the reported way in (Important on an empty
+/// line, then typing) and typing on a line that already has the tag are checked.
+#[test]
+fn typing_on_a_tagged_line_keeps_one_marker_in_both_formats() {
+    for html in [false, true] {
+        for empty in [true, false] {
+            let case = format!("html={html} empty={empty}");
+            let (_t, app, s) = sample_app("ui-tag-typing");
+            let (page, body) = match (html, empty) {
+                (true, true) => (&s.html_page, "<p>Words</p>\n"),
+                (true, false) => (&s.html_page, "<p>#important Words</p>\n"),
+                (false, true) => (&s.md_page, "Words\n"),
+                (false, false) => (&s.md_page, "#important Words\n"),
+            };
+            notecraft_store::page::save_body(page, body).expect("page");
+            let mut h = harness(app, LIGHT);
+            h.state_mut().open_path(&page.to_string_lossy());
+            settle(&mut h);
+            ask(&mut h, "ui.caret", json!({"block": 0})).expect("caret");
+            settle(&mut h);
+            h.key_press(egui::Key::End);
+            settle(&mut h);
+            let line = if empty {
+                // A new empty line, tagged Important from the ribbon.
+                h.key_press(egui::Key::Enter);
+                settle(&mut h);
+                h.get_by_label("Important (Ctrl+2)").click();
+                h.run();
+                h.run();
+                settle(&mut h);
+                ask(&mut h, "ui.caret", json!({"block": 1})).expect("caret back on the tagged line");
+                settle(&mut h);
+                1
+            } else {
+                0
+            };
+            let caret = look_at(&mut h)["page"]["caret"]["text"].as_str().unwrap_or_default().to_string();
+            assert!(!caret.contains("#important"), "{case}: the marker is not words: {caret:?}");
+            for key in ["q", "w", "e"] {
+                ask(&mut h, "ui.text", json!({"text": key})).expect("type");
+                settle(&mut h);
+            }
+            let after = h.state().body().expect("body").to_string();
+            assert_eq!(after.matches("#important").count(), 1, "{case}: one marker:\n{after}");
+            let want = if empty { "#important qwe" } else { "#important Wordsqwe" };
+            assert!(after.contains(want), "{case}: the words follow the marker:\n{after}");
+            let caret = look_at(&mut h)["page"]["caret"].clone();
+            assert_eq!(caret["block"], line, "{case}: {caret}");
+            assert_eq!(caret["text"], if empty { "qwe" } else { "Wordsqwe" }, "{case}: the caret holds the words only");
+        }
+    }
+}
+
+/// A tag typed by hand stays on its line when the ribbon then changes the line's kind or
+/// direction and typing goes on (review of #1068): the caret's view is read again from
+/// the line, and the marker it leaves out is the line's own.
+#[test]
+fn a_typed_tag_survives_a_change_of_kind_or_direction() {
+    for change in ["none", "code", "h1", "rtl"] {
+        let (_t, app, s) = sample_app("ui-typed-tag-change");
+        notecraft_store::page::save_body(&s.md_page, "hello\n").expect("page");
+        let mut h = harness(app, LIGHT);
+        h.state_mut().open_path(&s.md_page.to_string_lossy());
+        settle(&mut h);
+        ask(&mut h, "ui.caret", json!({"block": 0})).expect("caret");
+        settle(&mut h);
+        h.key_press(egui::Key::Home);
+        settle(&mut h);
+        ask(&mut h, "ui.text", json!({"text": "#idea "})).expect("type the marker");
+        settle(&mut h);
+        let typed = h.state().body().expect("body").to_string();
+        assert!(typed.contains("#idea hello"), "{change}: the marker is typed:\n{typed}");
+        if change == "none" {
+            // Typing simply goes on.
+        } else if change == "rtl" {
+            // Ctrl+Shift+R, which leaves the caret in the line.
+            h.key_press_modifiers(egui::Modifiers { ctrl: true, shift: true, command: true, ..egui::Modifiers::NONE }, egui::Key::R);
+            settle(&mut h);
+            let turned = h.state().body().expect("body").to_string();
+            assert!(turned.contains('\u{200F}'), "{change}: the line reads right to left:\n{turned:?}");
+        } else {
+            ask(&mut h, "ui.block", json!({"kind": change})).expect("change the kind");
+            settle(&mut h);
+        }
+        ask(&mut h, "ui.text", json!({"text": "!"})).expect("type on");
+        settle(&mut h);
+        let after = h.state().body().expect("body").to_string();
+        assert_eq!(after.matches("#idea").count(), 1, "{change}: the typed marker stays, once:\n{after}");
+        assert!(after.contains('!'), "{change}: the new key is kept:\n{after}");
+        assert!(after.contains("hello"), "{change}: the words are kept:\n{after}");
+    }
+}
+
 /// Clicking into a line must not change what the line says. The tag's marker is drawn as a
 /// mark beside it, and it stays a mark while the line is written in.
 #[test]
@@ -3379,11 +3497,19 @@ fn caret_arrives_without_a_change(lines: [&str; 4]) {
         least
     };
     let below = |h: &mut Harness<'_, NoteCraftApp>| h.get_by_label_contains(lines[2]).rect();
+    // Diagnostic only: opt in to before/after captures for this pixel test.
+    let capture = |h: &mut Harness<'_, NoteCraftApp>, name: &str| {
+        if let Some(dir) = std::env::var_os("NOTECRAFT_CAPTURE_RTL") {
+            let path = std::path::PathBuf::from(dir).join(format!("{name}.png"));
+            let _ = support::gui::render(h).and_then(|image| image.save(path).map_err(|error| error.to_string()));
+        }
+    };
 
     // The caret in the last line: the second line and the third are both finished lines.
     let third_before = below(&mut h);
     let second = h.get_by_label_contains(lines[1]).rect();
     let ink_finished = darkest(&mut h, second);
+    capture(&mut h, "before-caret");
 
     // Up two lines, into the second: it is written in now, and the third is still below it.
     for _ in 0..2 {
@@ -3399,8 +3525,15 @@ fn caret_arrives_without_a_change(lines: [&str; 4]) {
         third_before,
         third_after
     );
-    // Measured where the finished line was drawn: the line being written in is in the same place.
-    let ink_editing = darkest(&mut h, second);
+    // Allow platform-specific glyph overhang, but do not let a neighboring line
+    // supply the dark pixels if the line under test becomes invisible or too light.
+    let previous = h.get_by_label_contains(lines[0]).rect();
+    let mut editing_band = second.expand2(egui::vec2(0.0, 8.0));
+    editing_band.min.y = editing_band.min.y.max(previous.max.y);
+    editing_band.max.y = editing_band.max.y.min(third_after.min.y);
+    assert!(editing_band.height() > 0.0, "the second line has its own sampling band: {editing_band:?}");
+    let ink_editing = darkest(&mut h, editing_band);
+    capture(&mut h, "after-caret");
     assert!(
         ink_finished.abs_diff(ink_editing) <= 12,
         "the line is as dark written in as finished: darkest {ink_finished} finished, {ink_editing} with the caret in it"
@@ -4661,11 +4794,11 @@ fn the_theme_menu_offers_twelve_themes() {
 fn picking_a_swatch_changes_the_theme_and_is_remembered() {
     let t = TempDir::new("ui-pick");
     let mut h = harness(NoteCraftApp::new(session(&t)), LIGHT);
-    h.run();
+    settle(&mut h);
     h.get_by_label("Theme: Light Default").click();
-    h.run();
+    settle(&mut h);
     h.get_by_label("Theme Dark Red").click();
-    h.run();
+    settle(&mut h);
     assert_eq!(h.state().theme(), Theme { mode: Mode::Dark, accent: Accent::Red });
     assert_eq!(h.state().mode_pref(), ModePref::Dark);
     drop(h);
@@ -4675,7 +4808,7 @@ fn picking_a_swatch_changes_the_theme_and_is_remembered() {
         .with_size(egui::vec2(1200.0, 760.0))
         .with_accessibility_check(false)
         .build_ui_state(|ui, a: &mut NoteCraftApp| a.show(ui), again);
-    h2.run();
+    settle(&mut h2);
     assert_eq!(h2.state().theme(), Theme { mode: Mode::Dark, accent: Accent::Red });
 }
 
@@ -4705,9 +4838,9 @@ fn a_swatch_overrides_the_system_mode() {
     let system = h.state().theme().mode;
     let (other, label) = if system == Mode::Dark { (Mode::Light, "Theme Light Default") } else { (Mode::Dark, "Theme Dark Default") };
     h.get_by_label(&format!("Theme: {}", Theme { mode: system, accent: Accent::Default }.label())).click();
-    h.run();
+    wait_until_quiet(&mut h);
     h.get_by_label(label).click();
-    h.run();
+    wait_until_quiet(&mut h);
     assert_eq!(h.state().theme(), Theme { mode: other, accent: Accent::Default });
     assert_eq!(h.state().mode_pref(), if other == Mode::Dark { ModePref::Dark } else { ModePref::Light }, "the swatch stops following the system");
     // And the window really is painted in that mode.
@@ -11402,6 +11535,7 @@ fn a_shape_is_drawn_on_the_page_as_ink() {
     // It is in the page's drawing, and in the file beside the page.
     let state = ask(&mut h, "ui.inspect", json!({})).expect("inspect");
     assert_eq!(state["ink"]["inked"], json!(true), "the page has ink on it now: {}", state["ink"]);
+    settle_saved(&mut h);
     let svg = std::fs::read_to_string(s.md_page.join("ink.svg")).expect("the drawing was written");
     assert!(svg.contains("nc:dabs"), "with the pen's own readings in it");
     assert_eq!(
@@ -20325,15 +20459,9 @@ fn conflicted_second_view(name: &str, ink: bool, title: bool) -> (TempDir, Harne
     drop(first);
     let mut h = sized_harness(second, LIGHT, egui::vec2(1500.0, 900.0));
     settle(&mut h);
-    h.state_mut().set_body("<p>second view words</p>");
-    if title {
-        h.get_by_role_and_label(egui::accesskit::Role::MultilineTextInput, "Title").click();
-        pump(&mut h);
-        ask(&mut h, "ui.key", json!({"key":"A", "ctrl":true})).expect("select title");
-        pump(&mut h);
-        ask(&mut h, "ui.text", json!({"text":"Title edited in the second view"})).expect("title text");
-        pump(&mut h);
-    }
+    let published_title = notecraft_store::tree::read_node(&page).expect("page title").title;
+    let title_heading = notecraft_formats::html::escape(&published_title);
+    h.state_mut().set_body(&format!("<h1>{title_heading}</h1><p>second view words</p>"));
     if ink {
         h.get_by_label("Draw").click();
         h.run();
@@ -20350,6 +20478,18 @@ fn conflicted_second_view(name: &str, ink: bool, title: bool) -> (TempDir, Harne
         ask(&mut h, "ui.release", json!({"x": body.min.x + 220.0, "y": y})).expect("up");
         pump(&mut h);
     }
+    if title {
+        if ink {
+            h.get_by_label("Type").click();
+            pump(&mut h);
+        }
+        h.get_by_role_and_label(egui::accesskit::Role::MultilineTextInput, "Title").click();
+        pump(&mut h);
+        ask(&mut h, "ui.key", json!({"key":"A", "ctrl":true})).expect("select title");
+        pump(&mut h);
+        ask(&mut h, "ui.text", json!({"text":"Title edited in the second view"})).expect("title text");
+        pump(&mut h);
+    }
     notecraft_store::page::save_body(&page, "<p>words saved elsewhere</p>").expect("a change from elsewhere");
     h.state_mut().save();
     assert!(h.state().has_page_conflict());
@@ -20362,7 +20502,7 @@ fn conflicted_second_view(name: &str, ink: bool, title: bool) -> (TempDir, Harne
 fn keep_a_copy_opens_the_copy_with_its_ink_and_title_and_leaves_the_page_alone() {
     // #497: the unsaved ink (or title) left the view marked unsaved, so the copy was made but
     // never opened, and change checks stopped.
-    for (ink, title) in [(true, false), (false, true)] {
+    for (ink, title) in [(true, false), (false, true), (true, true)] {
         let (_t, mut h, sample) = conflicted_second_view("window-keep-copy-opens", ink, title);
         let page = sample.html_page;
         let copy = h.state_mut().keep_conflicted_copy().expect("keep copy");
@@ -20370,12 +20510,26 @@ fn keep_a_copy_opens_the_copy_with_its_ink_and_title_and_leaves_the_page_alone()
         assert_eq!(h.state().current_page(), Some(copy.as_path()), "the copy is the page shown (ink {ink}, title {title})");
         assert!(!h.state().has_page_conflict());
         assert!(!h.state().is_dirty());
-        assert!(notecraft_store::page::load_page(&copy).expect("copy").body.contains("second view words"));
+        let saved_copy = notecraft_store::page::load_page(&copy).expect("copy");
+        assert!(saved_copy.body.contains("second view words"));
         if ink {
             assert!(copy.join("ink.svg").exists(), "the ink went with the copy");
+            assert_eq!(
+                notecraft_formats::references::in_text(saved_copy.format, &saved_copy.body)
+                    .iter()
+                    .filter(|reference| reference.target == "ink.svg")
+                    .count(),
+                1,
+                "the saved copy names its drawing exactly once"
+            );
         }
         if title {
-            assert_eq!(notecraft_store::tree::read_node(&copy).expect("copy").title, "Title edited in the second view");
+            assert_eq!(saved_copy.title, "Title edited in the second view", "pending title (ink {ink})");
+            assert!(
+                saved_copy.body.contains("<h1>Title edited in the second view</h1>"),
+                "the matching heading stays renamed even when the first ink reference is added: {}",
+                saved_copy.body
+            );
         }
         for _ in 0..10 {
             settle(&mut h);
@@ -20384,6 +20538,28 @@ fn keep_a_copy_opens_the_copy_with_its_ink_and_title_and_leaves_the_page_alone()
         assert_eq!(notecraft_store::page::load_page(&page).expect("original").body, "<p>words saved elsewhere</p>");
         assert_ne!(notecraft_store::tree::read_node(&page).expect("original").title, "Title edited in the second view");
     }
+}
+
+#[test]
+fn keep_a_copy_does_not_publish_live_ink_if_its_body_save_is_refused() {
+    let (_t, mut h, sample) = conflicted_second_view("window-keep-copy-refused-body", true, false);
+    let page = sample.html_page;
+    // The other view made the source read only after our editor took its snapshot.
+    // The sibling inherits the lock: a real store refusal, even when tests run as root.
+    notecraft_store::page::set_read_only(&page, true).expect("lock source page");
+    let parent = page.parent().expect("page section");
+    let siblings = notecraft_store::tree::child_dirs(parent);
+    let error = h.state_mut().keep_conflicted_copy().expect_err("body write must refuse a locked copy");
+    let copy = notecraft_store::tree::child_dirs(parent)
+        .into_iter()
+        .find(|candidate| !siblings.contains(candidate))
+        .expect("the copied sibling is identified in the error");
+    assert!(error.contains(&copy.display().to_string()) && error.contains("saving page text and layout"), "{error}");
+    assert!(!copy.join("ink.svg").exists(), "do not publish live ink with the source's newer text");
+    assert!(!page.join("ink.svg").exists(), "do not change the original");
+    assert_eq!(h.state().current_page(), Some(page.as_path()));
+    assert!(h.state().has_page_conflict() && h.state().is_dirty(), "live edits stay available");
+    assert!(h.state().body().expect("live page").contains("second view words"));
 }
 
 #[test]
