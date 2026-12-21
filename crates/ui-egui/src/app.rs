@@ -8707,7 +8707,8 @@ impl NoteCraftApp {
             #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
             let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {
                 let live = self.couchdb_options.selected_name().and_then(|name| self.couchdb_live.get(name)).map(|live| live.view());
-                couchdb_action = self.couchdb_options.show(ui, tokens, &self.session, self.couchdb_job.is_some(), live);
+                let progress = self.couchdb_job.as_ref().and_then(couchdb::Job::progress);
+                couchdb_action = self.couchdb_options.show(ui, tokens, &self.session, self.couchdb_job.is_some(), live, progress);
             };
             #[cfg(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos"))))]
             let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {

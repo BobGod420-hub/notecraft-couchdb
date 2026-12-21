@@ -63,6 +63,12 @@ impl Session {
         crate::CouchDbProfile::store_password(self.settings.path(), name, password).map_err(EngineError::BadParam)
     }
 
+    /// Runs the same manual reconcile as sync.run, with progress for the desktop Options panel.
+    pub fn sync_couchdb_with_progress(&self, name: String, report: &mut dyn FnMut(crate::CouchDbProgress)) -> Result<serde_json::Value, EngineError> {
+        let params = Params::from([("profile".into(), name)]);
+        execute_with_progress(self, &params, Action::Reconcile, report).map(|output| crate::output_json(&output))
+    }
+
     /// Starts live sync for a saved profile. The returned handle owns the
     /// worker; dropping it stops live sync. Events arrive on the channel.
     pub fn start_couchdb_live(
@@ -107,6 +113,16 @@ fn save_local_profile(session: &Session, params: &Params) -> Result<Output, Engi
 
 #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 fn execute(session: &Session, params: &Params, action: Action) -> Result<Output, EngineError> {
+    execute_with_progress(session, params, action, &mut |_| {})
+}
+
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+fn execute_with_progress(
+    session: &Session,
+    params: &Params,
+    action: Action,
+    report: &mut dyn FnMut(crate::CouchDbProgress),
+) -> Result<Output, EngineError> {
     use notecraft_sync_couchdb::{Direction, Sync};
 
     if let Action::SaveProfile = action {
@@ -122,9 +138,9 @@ fn execute(session: &Session, params: &Params, action: Action) -> Result<Output,
         Action::Conflicts => sync.conflicts(),
         // Manual transfers wait out an in-flight live reconcile instead of
         // failing on the root lock; the live worker keeps the immediate path.
-        Action::Push => sync.transfer_wait(Direction::Push, std::time::Duration::from_secs(30)),
-        Action::Pull => sync.transfer_wait(Direction::Pull, std::time::Duration::from_secs(30)),
-        Action::Reconcile => sync.transfer_wait(Direction::Both, std::time::Duration::from_secs(30)),
+        Action::Push => sync.transfer_wait(Direction::Push, std::time::Duration::from_secs(30), report),
+        Action::Pull => sync.transfer_wait(Direction::Pull, std::time::Duration::from_secs(30), report),
+        Action::Reconcile => sync.transfer_wait(Direction::Both, std::time::Duration::from_secs(30), report),
         Action::TestConnection => sync.test_connection(),
         Action::SaveProfile => return Err(EngineError::BadParam("invalid CouchDB transfer action".into())),
     };

@@ -22,6 +22,19 @@ pub enum Direction {
     Both,
 }
 
+/// Progress of a manual sync. File counts cover the paths inspected by the transfer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransferProgress {
+    #[default]
+    Waiting,
+    Discovering,
+    Files {
+        checked: usize,
+        total: usize,
+    },
+    SavingCheckpoint,
+}
+
 /// One configured notebooks root and its dedicated CouchDB database.
 pub struct Sync {
     root: PathBuf,
@@ -105,17 +118,24 @@ impl Sync {
 
     pub fn transfer(&self, direction: Direction) -> Result<Value, String> {
         let _sync_lock = state::lock(&self.state_dir, &self.root_id)?;
-        self.transfer_with_lock(direction)
+        self.transfer_with_lock(direction, &mut |_| {})
     }
 
     /// Manual transfer entry point: waits for an in-flight live reconcile
     /// to release the root lock instead of failing on contention.
-    pub fn transfer_wait(&self, direction: Direction, timeout: std::time::Duration) -> Result<Value, String> {
+    pub fn transfer_wait(
+        &self,
+        direction: Direction,
+        timeout: std::time::Duration,
+        report: &mut dyn FnMut(TransferProgress),
+    ) -> Result<Value, String> {
+        report(TransferProgress::Waiting);
         let _sync_lock = state::lock_wait(&self.state_dir, &self.root_id, timeout)?;
-        self.transfer_with_lock(direction)
+        self.transfer_with_lock(direction, report)
     }
 
-    fn transfer_with_lock(&self, direction: Direction) -> Result<Value, String> {
+    fn transfer_with_lock(&self, direction: Direction, report: &mut dyn FnMut(TransferProgress)) -> Result<Value, String> {
+        report(TransferProgress::Discovering);
         let mut state = State::load(&self.state_file)?;
         let client = Client::new(&self.profile, &self.name, self.db.clone())?;
         let mut scan = paths::scan(&self.root, self.profile.sync_pens, self.profile.sync_templates)?;
@@ -131,13 +151,16 @@ impl Sync {
         files.retain(|path| paths::asset_owner(path).is_none_or(|owner| pages.contains(owner)));
         paths::reject_case_collisions(files.iter().map(String::as_str))?;
         let mut counts = Counts { skipped_protected: scan.skipped, ..Counts::default() };
-        for path in files {
-            if !self.managed(&path)? || is_under(&counts.skipped_protected, &path) {
-                continue;
+        let total = files.len();
+        report(TransferProgress::Files { checked: 0, total });
+        for (index, path) in files.into_iter().enumerate() {
+            if self.managed(&path)? && !is_under(&counts.skipped_protected, &path) {
+                self.transfer_file(&client, &mut state, direction, &path, &mut counts)?;
+                state.save(&self.state_file)?;
             }
-            self.transfer_file(&client, &mut state, direction, &path, &mut counts)?;
-            state.save(&self.state_file)?;
+            report(TransferProgress::Files { checked: index + 1, total });
         }
+        report(TransferProgress::SavingCheckpoint);
         // A push can leave remote work pending. Keep its old cursor so the next pull can
         // replay changes. A pull commits the cursor only after all its installs are durable.
         if direction != Direction::Push && counts.retry.is_empty() {
@@ -541,7 +564,9 @@ mod tests {
             drop(held);
         });
         let started = Instant::now();
-        let waited = sync.transfer_wait(Direction::Both, Duration::from_secs(5));
+        let mut stages = Vec::new();
+        let waited = sync.transfer_wait(Direction::Both, Duration::from_secs(5), &mut |stage| stages.push(stage));
+        assert_eq!(stages, [TransferProgress::Waiting, TransferProgress::Discovering]);
         assert!(started.elapsed() >= Duration::from_millis(250), "manual transfer did not wait for the lock");
         if let Err(error) = &waited {
             assert!(!error.contains("already running") && !error.contains("still running"), "manual transfer still failed on the lock: {error}");

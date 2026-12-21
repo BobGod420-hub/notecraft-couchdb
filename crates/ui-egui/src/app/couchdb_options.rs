@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use egui::{Context, RichText, Ui};
-use notecraft_engine::{CouchDbProfile, InvocationOrigin, Params, Session};
+use notecraft_engine::{CouchDbProfile, CouchDbProgress, InvocationOrigin, Params, Session};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
@@ -65,7 +65,15 @@ impl Panel {
         self.profile_message = None;
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, t: &Tokens, session: &Session, busy: bool, live: Option<LiveView>) -> Option<Action> {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui,
+        t: &Tokens,
+        session: &Session,
+        busy: bool,
+        live: Option<LiveView>,
+        progress: Option<CouchDbProgress>,
+    ) -> Option<Action> {
         if self.profiles.is_none() {
             match session.couchdb_profiles() {
                 Ok(profiles) => {
@@ -149,7 +157,9 @@ impl Panel {
                         }
                     });
                 });
-                if busy {
+                if let Some(progress) = progress {
+                    sync_progress(ui, t, progress);
+                } else if busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(tl_id!("ui.couchdb_working"));
@@ -204,6 +214,32 @@ impl Panel {
     }
 }
 
+fn sync_progress(ui: &mut Ui, t: &Tokens, stage: CouchDbProgress) {
+    ui.add_space(6.0);
+    let (fraction, animate, label) = match stage {
+        CouchDbProgress::Waiting => (0.0, true, tl_id!("ui.couchdb_progress_waiting").to_owned()),
+        CouchDbProgress::Discovering => (0.0, true, tl_id!("ui.couchdb_progress_discovering").to_owned()),
+        CouchDbProgress::Files { checked, total } => (
+            checked as f32 / total.max(1) as f32,
+            false,
+            crate::i18n::format_message_id("ui.couchdb_progress_files", &[("checked", &checked.to_string()), ("total", &total.to_string())]),
+        ),
+        CouchDbProgress::SavingCheckpoint => (1.0, true, tl_id!("ui.couchdb_progress_checkpoint").to_owned()),
+    };
+    ui.label(label.as_str());
+    let bar = ui.add(egui::ProgressBar::new(fraction).fill(t.accent).animate(animate));
+    ui.ctx().accesskit_node_builder(bar.id, |node| {
+        node.set_label(label.as_str());
+        if matches!(stage, CouchDbProgress::Waiting | CouchDbProgress::Discovering) {
+            node.clear_numeric_value();
+        } else {
+            node.set_min_numeric_value(0.0);
+            node.set_max_numeric_value(1.0);
+            node.set_numeric_value(f64::from(fraction));
+        }
+    });
+}
+
 fn feedback(ui: &mut Ui, t: &Tokens, feedback: Option<&(String, Option<String>)>) {
     if let Some((message, detail)) = feedback {
         ui.label(RichText::new(message).color(if detail.is_some() { t.warn } else { t.text }));
@@ -256,17 +292,42 @@ impl NoteCraftApp {
                 }
             }
             Action::Password(password) => {
-                self.start_couchdb_option(ctx, Operation::Password, move |session| {
+                self.start_couchdb_option(ctx, Operation::Password, move |session, _| {
                     session.store_couchdb_password(&name, &password)?;
                     Ok(Value::Null)
                 });
             }
-            Action::Test => self.start_couchdb_option(ctx, Operation::Test, move |session| invoke(session, "sync.connection.test", name)),
-            Action::Sync => self.start_couchdb_option(ctx, Operation::Sync, move |session| invoke(session, "sync.run", name)),
+            Action::Test => self.start_couchdb_option(ctx, Operation::Test, move |session, _| invoke(session, "sync.connection.test", name)),
+            Action::Sync => {
+                panel.message = None;
+                self.start_couchdb_option(ctx, Operation::Sync, move |session, progress| session.sync_couchdb_with_progress(name, progress));
+            }
         }
     }
 }
 
 fn invoke(session: &mut Session, id: &str, name: String) -> Result<Value, notecraft_engine::EngineError> {
     Ok(notecraft_engine::output_json(&session.run(id, &Params::from([("profile".into(), name)]))?))
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    use super::*;
+
+    #[test]
+    fn manual_sync_progress_has_a_phase_label_and_a_file_fraction() {
+        let tokens = crate::theme::Theme::DEFAULT.tokens();
+        let harness = egui_kittest::Harness::builder().build_ui(|ui| {
+            sync_progress(ui, &tokens, CouchDbProgress::Waiting);
+            sync_progress(ui, &tokens, CouchDbProgress::Files { checked: 1, total: 4 });
+        });
+        let waiting = harness.get_by_role_and_label(Role::ProgressIndicator, tl_id!("ui.couchdb_progress_waiting"));
+        assert_eq!(waiting.accesskit_node().numeric_value(), None);
+        let files = crate::i18n::format_message_id("ui.couchdb_progress_files", &[("checked", "1"), ("total", "4")]);
+        let bar = harness.get_by_role_and_label(Role::ProgressIndicator, files.as_str());
+        assert_eq!(bar.accesskit_node().numeric_value(), Some(0.25));
+    }
 }

@@ -1,9 +1,10 @@
 //! Background dispatch for sync requests from the authenticated control channel.
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Arc, Mutex};
 
 use egui::Context;
-use notecraft_engine::{CouchDbLiveEvent, CouchDbLiveSync, EngineError, Session, output_json, params_from_json};
+use notecraft_engine::{CouchDbLiveEvent, CouchDbLiveSync, CouchDbProgress, EngineError, Session, output_json, params_from_json};
 use serde_json::Value;
 
 use crate::control::ControlRequest;
@@ -15,6 +16,13 @@ pub(super) struct Job {
     reply: Reply,
     changes_tree: bool,
     result: Receiver<Result<Value, String>>,
+    progress: Option<Arc<Mutex<CouchDbProgress>>>,
+}
+
+impl Job {
+    pub(super) fn progress(&self) -> Option<CouchDbProgress> {
+        self.progress.as_ref().and_then(|progress| progress.lock().ok().map(|stage| *stage))
+    }
 }
 
 /// One running live-sync worker and the last state it reported.
@@ -41,14 +49,14 @@ impl NoteCraftApp {
         let params = params_from_json(request.params.get("params"));
         let changes_tree = matches!(id.as_str(), "sync.pull" | "sync.run");
         let pause_live = changes_tree || id == "sync.push";
-        self.launch_couchdb(ctx, Reply::Control(request), pause_live, changes_tree, move |session| Ok(output_json(&session.run(&id, &params)?)));
+        self.launch_couchdb(ctx, Reply::Control(request), pause_live, changes_tree, move |session, _| Ok(output_json(&session.run(&id, &params)?)));
     }
 
     pub(super) fn start_couchdb_option(
         &mut self,
         ctx: &Context,
         operation: Operation,
-        action: impl FnOnce(&mut Session) -> Result<Value, EngineError> + Send + 'static,
+        action: impl FnOnce(&mut Session, &mut dyn FnMut(CouchDbProgress)) -> Result<Value, EngineError> + Send + 'static,
     ) {
         let sync = matches!(operation, Operation::Sync);
         self.launch_couchdb(ctx, Reply::Options(operation), sync, sync, action);
@@ -60,12 +68,14 @@ impl NoteCraftApp {
         reply: Reply,
         pause_live: bool,
         changes_tree: bool,
-        action: impl FnOnce(&mut Session) -> Result<Value, EngineError> + Send + 'static,
+        action: impl FnOnce(&mut Session, &mut dyn FnMut(CouchDbProgress)) -> Result<Value, EngineError> + Send + 'static,
     ) {
         if self.couchdb_job.is_some() {
             self.reply_couchdb(reply, Err("CouchDB sync is already running in this window".into()));
             return;
         }
+        let progress = matches!(reply, Reply::Options(Operation::Sync)).then(|| Arc::new(Mutex::new(CouchDbProgress::Waiting)));
+        let worker_progress = progress.clone();
         let (send, result) = mpsc::channel();
         let (handoff, workers) = mpsc::channel::<Vec<CouchDbLiveSync>>();
         let root = self.session.root().to_path_buf();
@@ -77,7 +87,16 @@ impl NoteCraftApp {
                 worker.request_stop();
             }
             drop(workers);
-            let result = Session::new(&root, settings).and_then(|mut session| action(&mut session));
+            let mut report = |stage| {
+                if let Some(progress) = &worker_progress
+                    && let Ok(mut previous) = progress.lock()
+                    && *previous != stage
+                {
+                    *previous = stage;
+                    wake.request_repaint();
+                }
+            };
+            let result = Session::new(&root, settings).and_then(|mut session| action(&mut session, &mut report));
             let _ = send.send(result.map_err(|e| e.to_string()));
             wake.request_repaint();
         });
@@ -88,7 +107,7 @@ impl NoteCraftApp {
             // worker so a slow live transfer cannot time out the button or block the window.
             let workers = if pause_live { self.couchdb_live.values_mut().filter_map(|live| live.handle.take()).collect() } else { Vec::new() };
             let _ = handoff.send(workers);
-            self.couchdb_job = Some(Job { reply, changes_tree, result });
+            self.couchdb_job = Some(Job { reply, changes_tree, result, progress });
         }
     }
 

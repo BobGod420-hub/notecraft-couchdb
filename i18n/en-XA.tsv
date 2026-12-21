@@ -2574,3 +2574,7 @@
 @id	ui.style_citation	$$$Citation@@@
 @id	ui.style_normal	$$$Normal@@@
 @id	ui.style_numbered_code	$$$123|code@@@
+@id	ui.couchdb_progress_waiting	$$$Waiting for CouchDB sync to start...@@@
+@id	ui.couchdb_progress_discovering	$$$Checking local and remote files...@@@
+@id	ui.couchdb_progress_files	$$$Files checked: {checked} / {total}@@@
+@id	ui.couchdb_progress_checkpoint	$$$Saving sync checkpoint...@@@

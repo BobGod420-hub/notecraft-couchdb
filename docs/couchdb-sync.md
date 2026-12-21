@@ -91,7 +91,9 @@ off and when the app closes.
 
 **Sync now** waits in the background for the app's live workers to finish
 their current step, runs the requested sync, and restarts the live workers.
-It can be used while live sync is enabled.
+The progress bar under **Sync now** shows the wait, discovery, files checked,
+and checkpoint saving. It counts files checked, including files that are
+already up to date.
 
 The worker longpolls the CouchDB changes feed and watches the notebooks
 folder for edits. Either signal runs the same reconcile as **Sync now**, so

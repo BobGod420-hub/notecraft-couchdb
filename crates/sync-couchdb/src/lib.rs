@@ -11,4 +11,4 @@ mod state;
 
 pub use config::Profile as CouchDbProfile;
 pub use live::{LiveEvent, LiveSync};
-pub use reconcile::{Direction, Sync};
+pub use reconcile::{Direction, Sync, TransferProgress};
