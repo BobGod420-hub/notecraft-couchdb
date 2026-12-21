@@ -89,6 +89,10 @@ the field in `couchdb.toml`. Live sync starts when the app starts and when
 the profile is saved with the switch on. It stops when the switch is saved
 off and when the app closes.
 
+**Sync now** waits in the background for the app's live workers to finish
+their current step, runs the requested sync, and restarts the live workers.
+It can be used while live sync is enabled.
+
 The worker longpolls the CouchDB changes feed and watches the notebooks
 folder for edits. Either signal runs the same reconcile as **Sync now**, so
 checkpoints, deletions, and conflict copies behave the same way. Local edits

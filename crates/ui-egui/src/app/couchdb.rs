@@ -19,7 +19,7 @@ pub(super) struct Job {
 
 /// One running live-sync worker and the last state it reported.
 pub(super) struct Live {
-    _handle: CouchDbLiveSync,
+    handle: Option<CouchDbLiveSync>,
     events: Receiver<CouchDbLiveEvent>,
     failed: Option<String>,
     conflicts: usize,
@@ -40,7 +40,8 @@ impl NoteCraftApp {
     pub(super) fn start_couchdb(&mut self, ctx: &Context, request: ControlRequest, id: String) {
         let params = params_from_json(request.params.get("params"));
         let changes_tree = matches!(id.as_str(), "sync.pull" | "sync.run");
-        self.launch_couchdb(ctx, Reply::Control(request), changes_tree, move |session| Ok(output_json(&session.run(&id, &params)?)));
+        let pause_live = changes_tree || id == "sync.push";
+        self.launch_couchdb(ctx, Reply::Control(request), pause_live, changes_tree, move |session| Ok(output_json(&session.run(&id, &params)?)));
     }
 
     pub(super) fn start_couchdb_option(
@@ -49,13 +50,15 @@ impl NoteCraftApp {
         operation: Operation,
         action: impl FnOnce(&mut Session) -> Result<Value, EngineError> + Send + 'static,
     ) {
-        self.launch_couchdb(ctx, Reply::Options(operation), matches!(operation, Operation::Sync), action);
+        let sync = matches!(operation, Operation::Sync);
+        self.launch_couchdb(ctx, Reply::Options(operation), sync, sync, action);
     }
 
     fn launch_couchdb(
         &mut self,
         ctx: &Context,
         reply: Reply,
+        pause_live: bool,
         changes_tree: bool,
         action: impl FnOnce(&mut Session) -> Result<Value, EngineError> + Send + 'static,
     ) {
@@ -64,10 +67,16 @@ impl NoteCraftApp {
             return;
         }
         let (send, result) = mpsc::channel();
+        let (handoff, workers) = mpsc::channel::<Vec<CouchDbLiveSync>>();
         let root = self.session.root().to_path_buf();
         let settings = self.session.settings.clone();
         let wake = ctx.clone();
         let worker = std::thread::Builder::new().name("notecraft-couchdb".into()).spawn(move || {
+            let Ok(workers) = workers.recv() else { return };
+            for worker in &workers {
+                worker.request_stop();
+            }
+            drop(workers);
             let result = Session::new(&root, settings).and_then(|mut session| action(&mut session));
             let _ = send.send(result.map_err(|e| e.to_string()));
             wake.request_repaint();
@@ -75,6 +84,10 @@ impl NoteCraftApp {
         if let Err(error) = worker {
             self.reply_couchdb(reply, Err(format!("cannot start CouchDB sync: {error}")));
         } else {
+            // The workers share the notebooks lock. Join them on the manual
+            // worker so a slow live transfer cannot time out the button or block the window.
+            let workers = if pause_live { self.couchdb_live.values_mut().filter_map(|live| live.handle.take()).collect() } else { Vec::new() };
+            let _ = handoff.send(workers);
             self.couchdb_job = Some(Job { reply, changes_tree, result });
         }
     }
@@ -109,7 +122,7 @@ impl NoteCraftApp {
         let (send, events) = mpsc::channel();
         match self.session.start_couchdb_live(name, send) {
             Ok(handle) => {
-                self.couchdb_live.insert(name.into(), Live { _handle: handle, events, failed: None, conflicts: 0 });
+                self.couchdb_live.insert(name.into(), Live { handle: Some(handle), events, failed: None, conflicts: 0 });
             }
             Err(error) => {
                 self.couchdb_options.note_live_failure(name, &error.to_string());
@@ -159,6 +172,11 @@ impl NoteCraftApp {
             if job.changes_tree {
                 self.pending_tree_refresh = true;
                 self.changes_checked_at = None;
+            }
+            self.poll_couchdb_live(ctx);
+            let paused: Vec<String> = self.couchdb_live.extract_if(.., |_, live| live.handle.is_none()).map(|(name, _)| name).collect();
+            for name in paused {
+                self.set_couchdb_live(&name, true);
             }
         }
         ctx.request_repaint();

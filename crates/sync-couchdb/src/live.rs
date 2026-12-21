@@ -59,8 +59,13 @@ impl LiveSync {
         self.shutdown();
     }
 
-    fn shutdown(&mut self) {
+    /// Ask the worker to stop after its current step, without waiting for it.
+    pub fn request_stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
+    }
+
+    fn shutdown(&mut self) {
+        self.request_stop();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
