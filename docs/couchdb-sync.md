@@ -40,7 +40,8 @@ sync_templates = false
 
 `url`, `database` and `username` are required. The URL is the server base
 URL, including a reverse proxy path if needed. Supply credentials separately.
-Profile names use 1 to 63 ASCII letters, digits, hyphens or underscores.
+Profile names are display labels of 1 to 63 characters. Spaces are allowed.
+Leading and trailing spaces are trimmed.
 Database names start with a lowercase ASCII letter and contain lowercase
 letters, digits, underscores or hyphens. The chunk size is optional, defaults
 to 4 MiB and accepts 65536 through 16777216 bytes. Allow room above the chosen

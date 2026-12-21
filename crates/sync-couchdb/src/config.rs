@@ -44,11 +44,15 @@ pub(crate) fn profile_dir(settings: &Path) -> &Path {
     settings.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
-fn validate_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.len() > 63 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
-        return Err("invalid CouchDB profile name".into());
+/// A profile name is a display label and a couchdb.toml map key, never a path.
+/// Spaces are fine; only blank, overlong, or control-character names are refused.
+/// Returns the trimmed name so every caller stores and looks up the same string.
+pub(crate) fn validate_name(name: &str) -> Result<&str, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 63 || name.chars().any(char::is_control) {
+        return Err("invalid CouchDB profile name: use 1 to 63 characters without control characters".into());
     }
-    Ok(())
+    Ok(name)
 }
 
 fn read(dir: &Path, allow_missing: bool) -> Result<Config, String> {
@@ -76,7 +80,7 @@ impl Default for Profile {
 
 impl Profile {
     pub(crate) fn load(dir: &Path, name: &str) -> Result<(Self, Url), String> {
-        validate_name(name)?;
+        let name = validate_name(name)?;
         let profile = read(dir, false)?.profiles.remove(name).ok_or("unknown CouchDB profile")?;
         let url = profile.database_url()?;
         Ok((profile, url))
@@ -91,7 +95,7 @@ impl Profile {
     pub fn save(self, settings: &Path, name: &str) -> Result<(), String> {
         use std::io::Write;
 
-        validate_name(name)?;
+        let name = validate_name(name)?;
         self.database_url()?;
         let dir = profile_dir(settings);
         let _lock =
@@ -110,6 +114,7 @@ impl Profile {
         if password.is_empty() {
             return Err("CouchDB password is empty".into());
         }
+        let name = validate_name(name)?;
         let (profile, _) = Self::load(profile_dir(settings), name)?;
         profile
             .entry(name)
@@ -188,6 +193,21 @@ mod tests {
         assert!(invalid.save(&settings, "office").is_err());
         assert_eq!(Profile::list(&settings).expect("profiles"), BTreeMap::from([("office".into(), office), ("travel".into(), travel)]));
         assert!(!fs::read_to_string(temp.path().join("couchdb.toml")).expect("config").contains("fixture-secret"));
+    }
+
+    #[test]
+    fn profile_names_may_contain_spaces_and_are_trimmed() {
+        let temp = TempDir::new("couchdb-spaced-names");
+        let settings = temp.path().join("settings.toml");
+        let home = Profile { url: "https://home.example.invalid".into(), database: "notecraft".into(), username: "ivo".into(), ..Profile::default() };
+        home.clone().save(&settings, "  CouchDB Home  ").expect("save spaced name");
+        let profiles = Profile::list(&settings).expect("profiles");
+        assert_eq!(profiles.keys().collect::<Vec<_>>(), ["CouchDB Home"]);
+        let (loaded, _) = Profile::load(temp.path(), "CouchDB Home").expect("load spaced name");
+        assert_eq!(loaded, home);
+        assert!(home.clone().save(&settings, "bad\nname").is_err());
+        assert!(home.clone().save(&settings, "   ").is_err());
+        assert!(home.save(&settings, &"x".repeat(64)).is_err());
     }
 
     #[test]

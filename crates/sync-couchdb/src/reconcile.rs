@@ -55,6 +55,7 @@ enum Action {
 impl Sync {
     pub fn open(root: &Path, settings: &Path, name: &str) -> Result<Self, String> {
         let config_dir = profile_dir(settings);
+        let name = crate::config::validate_name(name)?;
         let (profile, db) = Profile::load(config_dir, name)?;
         let root = root.canonicalize().map_err(|e| paths::io_error(root, &e))?;
         let root_text = root.to_str().ok_or("notebooks root must be UTF-8")?;
@@ -404,8 +405,17 @@ impl Sync {
                 return Ok(None);
             }
             let page = paths::asset_owner(relative).or_else(|| relative.rsplit_once('/').map(|(dir, _)| dir)).ok_or("invalid path for sync")?;
-            let writer = notecraft_store::coordination::page_writer(&self.root.join(page)).map_err(|e| e.to_string())?;
-            let _guard = writer.lock().map_err(|_| "the page writer is unavailable")?;
+            // A first pull installs into page folders that do not exist yet.
+            // No editor can hold such a page open, and the root writer above
+            // still serializes against page creation, so proceed without the
+            // page lock when the folder is absent.
+            let page_dir = self.root.join(page);
+            let writer = match notecraft_store::coordination::page_writer(&page_dir) {
+                Ok(writer) => Some(writer),
+                Err(_) if !page_dir.is_dir() => None,
+                Err(error) => return Err(error.to_string()),
+            };
+            let _guard = writer.as_ref().map(|writer| writer.lock()).transpose().map_err(|_| "the page writer is unavailable")?;
             action(&path).map(Some)
         })
     }
