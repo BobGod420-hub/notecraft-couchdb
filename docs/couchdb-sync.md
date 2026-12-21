@@ -36,6 +36,7 @@ username = "alice"
 chunk_bytes = 4194304
 sync_pens = false
 sync_templates = false
+live_sync = false
 ```
 
 `url`, `database` and `username` are required. The URL is the server base
@@ -79,6 +80,25 @@ available through headless MCP and the authenticated desktop control channel.
 remote changes and tracked deletions. `sync.run` reconciles both. Status
 and conflict listing read local state and can run offline. Remote transfers
 run in response to an explicit command.
+
+## Live sync
+
+A profile with `live_sync = true` keeps syncing while the desktop app is
+open. Turn it on with the **Live sync** switch in the profile form, or set
+the field in `couchdb.toml`. Live sync starts when the app starts and when
+the profile is saved with the switch on. It stops when the switch is saved
+off and when the app closes.
+
+The worker longpolls the CouchDB changes feed and watches the notebooks
+folder for edits. Either signal runs the same reconcile as **Sync now**, so
+checkpoints, deletions, and conflict copies behave the same way. Local edits
+wait until the folder has been quiet for half a second, so a burst of saves
+syncs once. A remote edit appears without a manual sync. A deletion travels
+as a tombstone and is not resurrected by a device that still holds the file:
+the stale copy is deleted, or kept as a conflict copy when that device also
+edited it. Failures retry with growing delays and show in the profile form.
+The durable checkpoint survives restarts, so changes made while the app was
+closed converge on the next start.
 
 When both sides edit a tracked file, pull and reconcile keep the remote
 winner at the original path and save the local edit as a sibling such as

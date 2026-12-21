@@ -715,4 +715,5 @@ Parameters:
 - chunk_bytes (optional): upload chunk threshold
 - sync_pens (optional): include saved pens
 - sync_templates (optional): include saved templates
+- live_sync (optional): keep syncing while the app is open
 

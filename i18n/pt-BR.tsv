@@ -2560,3 +2560,9 @@
 @id	ui.couchdb_password_saved	Senha salva.
 @id	ui.couchdb_connected	Conectado ao banco de dados do CouchDB configurado.
 @id	ui.couchdb_sync_result	Envios: {pushed}, downloads: {pulled}, conflitos: {conflicts}, arquivos para tentar novamente: {retry}.
+@id	ui.couchdb_live_sync	Live sync
+@id	ui.couchdb_live_sync_hint	Keep syncing automatically while NoteCraft is open.
+@id	ui.couchdb_live_on	Live sync is on.
+@id	ui.couchdb_live_off	Live sync is off.
+@id	ui.couchdb_live_failed	Live sync hit an error and will keep retrying.
+@id	ui.couchdb_live_conflicts	Live sync found {conflicts} conflicts to review.

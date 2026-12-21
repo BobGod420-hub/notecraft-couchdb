@@ -71,6 +71,7 @@ impl Sync {
         Ok(json!({
             "profile": self.name,
             "database": self.profile.database,
+            "live_sync": self.profile.live_sync,
             "checkpoint": state.since,
             "tracked_files": state.baseline.values().filter(|entry| entry.hash.is_some()).count(),
             "conflict_count": state.conflicts.len(),
@@ -87,6 +88,19 @@ impl Sync {
         let client = Client::new(&self.profile, &self.name, self.db.clone())?;
         client.test_connection(&self.profile.database)?;
         Ok(json!({"profile": self.name, "database": self.profile.database}))
+    }
+
+    /// Longpolls for remote changes after the durable checkpoint. Some(seq)
+    /// means the database moved; the next transfer replays from the checkpoint.
+    pub(crate) fn wait_remote(&self, timeout: std::time::Duration) -> Result<Option<Value>, String> {
+        let state = State::load(&self.state_file)?;
+        let client = Client::new(&self.profile, &self.name, self.db.clone())?;
+        client.wait_changes(&state.since, timeout)
+    }
+
+    /// Metadata fingerprint of the managed local files, for live sync.
+    pub(crate) fn local_fingerprint(&self) -> Result<std::collections::BTreeMap<String, (u64, i64, u32)>, String> {
+        paths::fingerprint(&self.root, self.profile.sync_pens, self.profile.sync_templates)
     }
 
     pub fn transfer(&self, direction: Direction) -> Result<Value, String> {

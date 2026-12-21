@@ -4260,7 +4260,7 @@ dependencies = [
 
 [[package]]
 name = "notecraft-sync-couchdb"
-version = "0.0.38"
+version = "0.0.40"
 dependencies = [
  "base64 0.22.1",
  "keyring",

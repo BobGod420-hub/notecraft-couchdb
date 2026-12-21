@@ -135,6 +135,28 @@ impl Client {
         parse_json(response)
     }
 
+    /// Longpolls the changes feed. Returns the new sequence when anything changed
+    /// after `since`, or None when the wait timed out with no changes. The caller
+    /// re-runs a full reconcile on Some; documents are not fetched here.
+    pub(crate) fn wait_changes(&self, since: &Value, timeout: Duration) -> Result<Option<Value>, String> {
+        let mut url = self.endpoint(&["_changes"])?;
+        let token = since.as_str().map_or_else(|| since.to_string(), str::to_string);
+        let millis = timeout.as_millis().to_string();
+        url.query_pairs_mut().extend_pairs([
+            ("feed", "longpoll"),
+            ("since", token.as_str()),
+            ("timeout", millis.as_str()),
+            ("limit", "1"),
+            ("include_docs", "false"),
+        ]);
+        let response = self.request(Method::GET, &url, None, &[])?;
+        let changes: Changes = parse_json(response)?;
+        if !(changes.last_seq.is_string() || changes.last_seq.is_number()) {
+            return Err("invalid CouchDB changes checkpoint".into());
+        }
+        Ok((!changes.results.is_empty()).then_some(changes.last_seq))
+    }
+
     pub(crate) fn revision(&self, id: &str, rev: &str) -> Result<Option<Manifest>, String> {
         let mut url = self.endpoint(&[id])?;
         url.query_pairs_mut().append_pair("rev", rev);
@@ -253,7 +275,7 @@ impl Client {
         revision_written(response)
     }
 
-    fn request(&self, method: Method, url: &Url, content_type: Option<&str>, body: &[u8]) -> Result<Response<ureq::Body>, String> {
+    pub(crate) fn request(&self, method: Method, url: &Url, content_type: Option<&str>, body: &[u8]) -> Result<Response<ureq::Body>, String> {
         let mut authorization = HeaderValue::from_str(&self.authorization).map_err(|_| "invalid CouchDB authorization header")?;
         authorization.set_sensitive(true);
         let mut builder = ureq::http::Request::builder().method(method).uri(url.as_str()).header("Authorization", authorization);

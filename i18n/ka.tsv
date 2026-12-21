@@ -2560,3 +2560,9 @@
 @id	ui.couchdb_password_saved	პაროლი შენახულია.
 @id	ui.couchdb_connected	კავშირი დამყარდა მითითებულ CouchDB-ის მონაცემთა ბაზასთან.
 @id	ui.couchdb_sync_result	ატვირთული: {pushed}, ჩამოტვირთული: {pulled}, კონფლიქტები: {conflicts}, ხელახლა საცდელი ფაილები: {retry}.
+@id	ui.couchdb_live_sync	Live sync
+@id	ui.couchdb_live_sync_hint	Keep syncing automatically while NoteCraft is open.
+@id	ui.couchdb_live_on	Live sync is on.
+@id	ui.couchdb_live_off	Live sync is off.
+@id	ui.couchdb_live_failed	Live sync hit an error and will keep retrying.
+@id	ui.couchdb_live_conflicts	Live sync found {conflicts} conflicts to review.

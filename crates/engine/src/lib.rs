@@ -14,7 +14,7 @@ mod commands;
 mod couchdb;
 pub use couchdb::{is_couchdb_command, is_couchdb_transfer};
 #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub use notecraft_sync_couchdb::CouchDbProfile;
+pub use notecraft_sync_couchdb::{CouchDbProfile, LiveEvent as CouchDbLiveEvent, LiveSync as CouchDbLiveSync};
 mod error;
 pub mod ink_picture;
 mod json;

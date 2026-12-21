@@ -36,10 +36,25 @@ pub(super) enum Operation {
     Sync,
 }
 
+/// The live-sync state of the selected profile, for the status line.
+pub(super) struct LiveView {
+    pub failed: Option<String>,
+    pub conflicts: usize,
+}
+
 impl Panel {
     pub(super) fn close(&mut self) {
         self.profiles = None;
         self.password = Zeroizing::default();
+    }
+
+    pub(super) fn selected_name(&self) -> Option<&str> {
+        self.selected.as_deref()
+    }
+
+    /// Records a live-sync start failure so the next Options visit shows it.
+    pub(super) fn note_live_failure(&mut self, name: &str, error: &str) {
+        self.message = Some((tl_id!("ui.couchdb_live_failed").into(), Some(format!("{name}: {error}"))));
     }
 
     fn select(&mut self, selected: Option<String>) {
@@ -50,7 +65,7 @@ impl Panel {
         self.profile_message = None;
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, t: &Tokens, session: &Session, busy: bool) -> Option<Action> {
+    pub(super) fn show(&mut self, ui: &mut Ui, t: &Tokens, session: &Session, busy: bool, live: Option<LiveView>) -> Option<Action> {
         if self.profiles.is_none() {
             match session.couchdb_profiles() {
                 Ok(profiles) => {
@@ -97,6 +112,7 @@ impl Panel {
             });
             rows.switch(&mut self.draft.sync_pens, tl_id!("ui.couchdb_sync_pens"), None, false);
             rows.switch(&mut self.draft.sync_templates, tl_id!("ui.couchdb_sync_templates"), None, false);
+            rows.switch(&mut self.draft.live_sync, tl_id!("ui.couchdb_live_sync"), Some(tl_id!("ui.couchdb_live_sync_hint")), false);
             rows.full(|ui| {
                 ui.add_enabled_ui(!busy, |ui| {
                     if style::primary_button(ui, tl_id!("ui.couchdb_save_profile"), t).clicked() {
@@ -140,6 +156,26 @@ impl Panel {
                     });
                 }
             });
+            if self.selected.is_some() {
+                rows.full(|ui| match &live {
+                    Some(view) => match &view.failed {
+                        Some(error) => {
+                            ui.label(RichText::new(tl_id!("ui.couchdb_live_failed")).color(t.warn));
+                            ui.label(error);
+                        }
+                        None => {
+                            ui.label(tl_id!("ui.couchdb_live_on"));
+                            if view.conflicts > 0 {
+                                let text = crate::i18n::format_message_id("ui.couchdb_live_conflicts", &[("conflicts", &view.conflicts.to_string())]);
+                                ui.label(RichText::new(text).color(t.warn));
+                            }
+                        }
+                    },
+                    None => {
+                        ui.label(RichText::new(tl_id!("ui.couchdb_live_off")).color(t.muted));
+                    }
+                });
+            }
         });
         feedback(ui, t, self.message.as_ref());
         action
@@ -187,10 +223,11 @@ fn field(rows: &mut style::Rows<'_>, label: &str, value: &mut String, limit: usi
 impl NoteCraftApp {
     pub(super) fn apply_couchdb_option(&mut self, ctx: &Context, action: Action) {
         let panel = &mut self.couchdb_options;
-        let name = panel.name.clone();
+        let name = panel.name.trim().to_owned();
         match action {
             Action::Save => {
                 let draft = &panel.draft;
+                let live_sync = draft.live_sync;
                 let params = Params::from([
                     ("profile".into(), name.clone()),
                     ("url".into(), draft.url.clone()),
@@ -199,6 +236,7 @@ impl NoteCraftApp {
                     ("chunk_bytes".into(), draft.chunk_bytes.to_string()),
                     ("sync_pens".into(), draft.sync_pens.to_string()),
                     ("sync_templates".into(), draft.sync_templates.to_string()),
+                    ("live_sync".into(), live_sync.to_string()),
                 ]);
                 let duplicate = panel.selected.is_none() && panel.profiles.as_ref().is_some_and(|p| p.contains_key(&name));
                 if duplicate {
@@ -210,8 +248,9 @@ impl NoteCraftApp {
                         if let Some(profiles) = &mut panel.profiles {
                             profiles.insert(name.clone(), panel.draft.clone());
                         }
-                        panel.select(Some(name));
+                        panel.select(Some(name.clone()));
                         panel.profile_message = Some((tl_id!("ui.couchdb_profile_saved").into(), None));
+                        self.set_couchdb_live(&name, live_sync);
                     }
                     Err(error) => panel.profile_message = Some((tl_id!("ui.couchdb_save_failed").into(), Some(error.to_string()))),
                 }

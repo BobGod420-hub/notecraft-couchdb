@@ -34,6 +34,8 @@ pub struct Profile {
     pub sync_pens: bool,
     #[serde(default)]
     pub sync_templates: bool,
+    #[serde(default)]
+    pub live_sync: bool,
 }
 
 fn default_chunk() -> usize {
@@ -74,6 +76,7 @@ impl Default for Profile {
             chunk_bytes: DEFAULT_CHUNK,
             sync_pens: false,
             sync_templates: false,
+            live_sync: false,
         }
     }
 }
@@ -208,6 +211,24 @@ mod tests {
         assert!(home.clone().save(&settings, "bad\nname").is_err());
         assert!(home.clone().save(&settings, "   ").is_err());
         assert!(home.save(&settings, &"x".repeat(64)).is_err());
+    }
+
+    #[test]
+    fn a_v38_profile_file_loads_and_survives_a_save_round_trip() {
+        let temp = TempDir::new("couchdb-v38-round-trip");
+        let settings = temp.path().join("settings.toml");
+        // The exact shape a v0.0.38 build wrote: no live_sync key anywhere.
+        fs::write(
+            temp.path().join("couchdb.toml"),
+            "[profiles.home]\nurl = \"https://home.example.invalid\"\ndatabase = \"notecraft\"\nusername = \"ivo\"\nchunk_bytes = 4194304\nsync_pens = true\nsync_templates = false\n",
+        )
+        .expect("v38 fixture");
+        let profiles = Profile::list(&settings).expect("load v38 profiles");
+        let home = profiles.get("home").expect("home profile");
+        assert!(home.sync_pens && !home.live_sync);
+        let updated = Profile { live_sync: true, ..home.clone() };
+        updated.clone().save(&settings, "home").expect("save round trip");
+        assert_eq!(Profile::list(&settings).expect("reload"), BTreeMap::from([("home".into(), updated)]));
     }
 
     #[test]

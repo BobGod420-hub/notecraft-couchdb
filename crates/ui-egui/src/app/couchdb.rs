@@ -3,18 +3,32 @@
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use egui::Context;
-use notecraft_engine::{EngineError, Session, output_json, params_from_json};
+use notecraft_engine::{CouchDbLiveEvent, CouchDbLiveSync, EngineError, Session, output_json, params_from_json};
 use serde_json::Value;
 
 use crate::control::ControlRequest;
 
 use super::NoteCraftApp;
-use super::couchdb_options::Operation;
+use super::couchdb_options::{LiveView, Operation};
 
 pub(super) struct Job {
     reply: Reply,
     changes_tree: bool,
     result: Receiver<Result<Value, String>>,
+}
+
+/// One running live-sync worker and the last state it reported.
+pub(super) struct Live {
+    _handle: CouchDbLiveSync,
+    events: Receiver<CouchDbLiveEvent>,
+    failed: Option<String>,
+    conflicts: usize,
+}
+
+impl Live {
+    pub(super) fn view(&self) -> LiveView {
+        LiveView { failed: self.failed.clone(), conflicts: self.conflicts }
+    }
 }
 
 enum Reply {
@@ -69,6 +83,66 @@ impl NoteCraftApp {
         match reply {
             Reply::Control(request) => request.respond(result),
             Reply::Options(operation) => self.couchdb_options.complete(operation, result),
+        }
+    }
+
+    /// Starts live sync for every saved profile that asks for it. Called once
+    /// at startup; a profile that fails to start is reported in Options.
+    pub(super) fn start_couchdb_live_profiles(&mut self) {
+        let Ok(profiles) = self.session.couchdb_profiles() else { return };
+        for (name, profile) in profiles {
+            if profile.live_sync {
+                self.set_couchdb_live(&name, true);
+            }
+        }
+    }
+
+    /// Starts or stops live sync for one profile, matching its saved setting.
+    pub(super) fn set_couchdb_live(&mut self, name: &str, on: bool) {
+        if !on {
+            self.couchdb_live.remove(name);
+            return;
+        }
+        if self.couchdb_live.contains_key(name) {
+            return;
+        }
+        let (send, events) = mpsc::channel();
+        match self.session.start_couchdb_live(name, send) {
+            Ok(handle) => {
+                self.couchdb_live.insert(name.into(), Live { _handle: handle, events, failed: None, conflicts: 0 });
+            }
+            Err(error) => {
+                self.couchdb_options.note_live_failure(name, &error.to_string());
+            }
+        }
+    }
+
+    /// Drains live-sync events: tree refreshes for applied pulls, status for
+    /// the Options panel, and a periodic repaint while any worker runs.
+    pub(super) fn poll_couchdb_live(&mut self, ctx: &Context) {
+        if self.couchdb_live.is_empty() {
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(2));
+        let mut refresh = false;
+        for live in self.couchdb_live.values_mut() {
+            while let Ok(event) = live.events.try_recv() {
+                match event {
+                    CouchDbLiveEvent::Synced(report) => {
+                        live.failed = None;
+                        live.conflicts = report["conflicts"].as_array().map_or(0, Vec::len);
+                        let pulled = report["transfers"]["pulled"].as_u64().unwrap_or_default();
+                        let deleted = report["transfers"]["deleted_local"].as_u64().unwrap_or_default();
+                        refresh |= pulled + deleted > 0;
+                    }
+                    CouchDbLiveEvent::Failed(error) => live.failed = Some(error),
+                }
+            }
+        }
+        if refresh {
+            self.pending_tree_refresh = true;
+            self.changes_checked_at = None;
+            ctx.request_repaint();
         }
     }
 

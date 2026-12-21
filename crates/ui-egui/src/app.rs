@@ -2522,6 +2522,8 @@ pub struct NoteCraftApp {
     couchdb_job: Option<couchdb::Job>,
     #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     couchdb_options: couchdb_options::Panel,
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    couchdb_live: std::collections::BTreeMap<String, couchdb::Live>,
     event_frames: std::collections::VecDeque<Vec<egui::Event>>,
     show_source: bool,
     /// The code view: which of the page's files is picked, and its text while it is read
@@ -2776,6 +2778,7 @@ impl NoteCraftApp {
         self.keyboard_paste_plain = true;
     }
 
+    #[cfg_attr(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos"))), allow(unused_mut))]
     pub fn new(session: Session) -> NoteCraftApp {
         // The installed fonts are read in the background, so the window opens at once.
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
@@ -2845,7 +2848,7 @@ impl NoteCraftApp {
         let hide_authors = session.settings.get(HIDE_AUTHORS_KEY).is_some_and(|v| v.trim() == "true");
         let saver = crate::saver::Saver::default();
         saver.set_author(author_name.clone());
-        NoteCraftApp {
+        let mut app = NoteCraftApp {
             session,
             host_default_notebooks_root: None,
             saver,
@@ -2960,6 +2963,8 @@ impl NoteCraftApp {
             couchdb_job: None,
             #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
             couchdb_options: Default::default(),
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            couchdb_live: Default::default(),
             event_frames: std::collections::VecDeque::new(),
             show_source,
             code: crate::codeview::State::default(),
@@ -3072,7 +3077,10 @@ impl NoteCraftApp {
             #[cfg(feature = "voice")]
             voice,
             welcome_notebook_setup: None,
-        }
+        };
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        app.start_couchdb_live_profiles();
+        app
     }
 
     /// Installs the application-owned action behind the Welcome notebook step of the first-use
@@ -8611,7 +8619,8 @@ impl NoteCraftApp {
             let update = if about_or_options { self.update.lock().map(|s| s.clone()).unwrap_or_default() } else { crate::update::Status::default() };
             #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
             let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {
-                couchdb_action = self.couchdb_options.show(ui, tokens, &self.session, self.couchdb_job.is_some());
+                let live = self.couchdb_options.selected_name().and_then(|name| self.couchdb_live.get(name)).map(|live| live.view());
+                couchdb_action = self.couchdb_options.show(ui, tokens, &self.session, self.couchdb_job.is_some(), live);
             };
             #[cfg(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos"))))]
             let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {
@@ -20798,6 +20807,8 @@ impl NoteCraftApp {
     fn poll_control(&mut self, ctx: &Context) {
         #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
         self.finish_couchdb(ctx);
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        self.poll_couchdb_live(ctx);
         let mut pending = Vec::new();
         if let Some(rx) = &self.control {
             while let Ok(req) = rx.try_recv() {

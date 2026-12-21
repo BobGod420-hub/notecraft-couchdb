@@ -6,8 +6,11 @@ it is fixed and tested, not when it is promised.
 ## Optional CouchDB sync
 
 CouchDB sync v1 treats NFC and NFD spellings as different paths. Chunk
-garbage collection and standalone page ink sync are deferred. See the
-[CouchDB sync guide](couchdb-sync.md) for the file scope and setup.
+garbage collection and standalone page ink sync are deferred. Live sync runs
+only while the desktop app is open; there is no background service, and a
+manual sync that collides with a live reconcile reports the sync lock as
+busy instead of queueing. See the [CouchDB sync guide](couchdb-sync.md) for
+the file scope and setup.
 
 ## Browser demo storage
 

@@ -62,6 +62,17 @@ impl Session {
     pub fn store_couchdb_password(&self, name: &str, password: &str) -> Result<(), EngineError> {
         crate::CouchDbProfile::store_password(self.settings.path(), name, password).map_err(EngineError::BadParam)
     }
+
+    /// Starts live sync for a saved profile. The returned handle owns the
+    /// worker; dropping it stops live sync. Events arrive on the channel.
+    pub fn start_couchdb_live(
+        &self,
+        name: &str,
+        events: std::sync::mpsc::Sender<crate::CouchDbLiveEvent>,
+    ) -> Result<crate::CouchDbLiveSync, EngineError> {
+        let sync = notecraft_sync_couchdb::Sync::open(self.root(), self.settings.path(), name).map_err(EngineError::BadParam)?;
+        crate::CouchDbLiveSync::start(sync, events).map_err(EngineError::BadParam)
+    }
 }
 
 #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
@@ -71,8 +82,9 @@ fn save_local_profile(session: &Session, params: &Params) -> Result<Output, Engi
     if session.invocation_origin != InvocationOrigin::LocalUi {
         return Err(EngineError::BadParam("CouchDB profiles can be edited in the local NoteCraft settings".into()));
     }
-    if params.keys().any(|key| !matches!(key.as_str(), "profile" | "url" | "database" | "username" | "chunk_bytes" | "sync_pens" | "sync_templates"))
-    {
+    if params.keys().any(|key| {
+        !matches!(key.as_str(), "profile" | "url" | "database" | "username" | "chunk_bytes" | "sync_pens" | "sync_templates" | "live_sync")
+    }) {
         return Err(EngineError::BadParam("unexpected CouchDB profile parameter".into()));
     }
     let field = |key| params.get(key).map(String::as_str).ok_or(EngineError::MissingParam(key));
@@ -87,6 +99,7 @@ fn save_local_profile(session: &Session, params: &Params) -> Result<Output, Engi
         })?,
         sync_pens: flag("sync_pens")?,
         sync_templates: flag("sync_templates")?,
+        live_sync: flag("live_sync")?,
     };
     profile.save(session.settings.path(), field("profile")?).map_err(EngineError::BadParam)?;
     Ok(Output::None)

@@ -1736,7 +1736,7 @@ text (optional): the alt text; empty removes it",
     CommandSpec {
         id: "sync.profile.save",
         label: "Save a CouchDB profile in local NoteCraft settings (optional CouchDB feature)",
-        params: "profile (required): local CouchDB profile name\nurl (required): CouchDB base URL\ndatabase (required): database name\nusername (required): CouchDB user\nchunk_bytes (optional): upload chunk threshold\nsync_pens (optional): include saved pens\nsync_templates (optional): include saved templates",
+        params: "profile (required): local CouchDB profile name\nurl (required): CouchDB base URL\ndatabase (required): database name\nusername (required): CouchDB user\nchunk_bytes (optional): upload chunk threshold\nsync_pens (optional): include saved pens\nsync_templates (optional): include saved templates\nlive_sync (optional): keep syncing while the app is open",
         changes_tree: false,
         run: crate::couchdb::save_profile,
     },

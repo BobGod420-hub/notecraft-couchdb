@@ -174,6 +174,26 @@ pub(crate) fn scan(root: &Path, pens: bool, templates: bool) -> Result<Scan, Str
     Ok(found)
 }
 
+/// A cheap change signal for live sync: path to (length, mtime seconds, mtime
+/// nanoseconds) for every managed file. Content hashes stay with reconcile;
+/// this only decides whether a reconcile is worth running.
+pub(crate) fn fingerprint(root: &Path, pens: bool, templates: bool) -> Result<BTreeMap<String, (u64, i64, u32)>, String> {
+    let scan = scan(root, pens, templates)?;
+    let mut marks = BTreeMap::new();
+    for relative in scan.files {
+        let Some(meta) = metadata(&root.join(&relative))? else { continue };
+        let (secs, nanos) = match meta.modified() {
+            Ok(time) => match time.duration_since(std::time::UNIX_EPOCH) {
+                Ok(elapsed) => (elapsed.as_secs() as i64, elapsed.subsec_nanos()),
+                Err(before) => (-(before.duration().as_secs() as i64), before.duration().subsec_nanos()),
+            },
+            Err(_) => (0, 0),
+        };
+        marks.insert(relative, (meta.len(), secs, nanos));
+    }
+    Ok(marks)
+}
+
 fn walk(root: &Path, relative: &str, pens: bool, templates: bool, found: &mut Scan) -> Result<(), String> {
     let dir = root.join(relative);
     if protected(&dir) {
