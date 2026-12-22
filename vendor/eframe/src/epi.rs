@@ -150,6 +150,10 @@ impl CreationContext<'_> {
 
 /// Implement this trait to write apps that can be compiled for both web/wasm and desktop/native using [`eframe`](https://github.com/emilk/egui/tree/main/crates/eframe).
 pub trait App {
+    /// Android window lifecycle, distinct from periodic persistence saves.
+    #[cfg(target_os = "android")]
+    fn android_suspended(&mut self, _suspended: bool) {}
+
     /// Called once before each call to [`Self::ui`],
     /// and additionally also called when the UI is hidden, but [`egui::Context::request_repaint`] was called.
     ///

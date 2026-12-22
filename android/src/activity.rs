@@ -26,6 +26,20 @@ fn run(app: AndroidApp) -> Result<(), String> {
     if let Ok(offset) = time::UtcOffset::current_local_offset() {
         notecraft_model::time::set_local_offset(offset.whole_seconds());
     }
+    #[cfg(feature = "couchdb")]
+    {
+        use jni::{JavaVM, jni_sig, jni_str};
+        notecraft_engine::init_couchdb_storage(app.internal_data_path().as_deref().ok_or("missing internal storage")?)?;
+        JavaVM::singleton()
+            .and_then(|vm| {
+                vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+                    let class = env.load_class(jni_str!("com.alientechsoftware.notecraft.NoteCraftActivity"))?;
+                    let context = env.call_static_method(&class, jni_str!("tlsContext"), jni_sig!("()Landroid/content/Context;"), &[])?.l()?;
+                    rustls_platform_verifier::android::init_with_env(env, context)
+                })
+            })
+            .map_err(|_| "could not initialize Android TLS verification")?;
+    }
     let layout = storage::layout(app.internal_data_path().as_deref(), app.external_data_path().as_deref())
         .ok_or("Android reported no internal storage for the app")?;
     log::info!(
@@ -161,6 +175,11 @@ impl Keyboard {
 }
 
 impl eframe::App for Shell {
+    #[cfg(feature = "couchdb")]
+    fn android_suspended(&mut self, suspended: bool) {
+        self.app.suspend_couchdb(suspended);
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // The status bar and the navigation bar lie over the window's surface: what Android
         // leaves free between them becomes egui's content area, so nothing is drawn under them.
@@ -295,6 +314,8 @@ impl eframe::App for Shell {
     }
 
     fn on_exit(&mut self) {
+        #[cfg(feature = "couchdb")]
+        self.app.suspend_couchdb(true);
         self.app.save_page_now();
     }
 }

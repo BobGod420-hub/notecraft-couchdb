@@ -466,6 +466,10 @@ impl WinitApp for WgpuWinitApp<'_> {
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) -> crate::Result<EventResult> {
         log::debug!("Event::Resumed");
+        #[cfg(target_os = "android")]
+        if let Some(running) = &mut self.running {
+            running.app.android_suspended(false);
+        }
 
         let running = if let Some(running) = &self.running {
             #[cfg(target_os = "android")]
@@ -506,7 +510,12 @@ impl WinitApp for WgpuWinitApp<'_> {
 
     fn suspended(&mut self, _: &ActiveEventLoop) -> crate::Result<EventResult> {
         #[cfg(target_os = "android")]
-        self.drop_window()?;
+        {
+            if let Some(running) = &mut self.running {
+                running.app.android_suspended(true);
+            }
+            self.drop_window()?;
+        }
         Ok(EventResult::Save)
     }
 
@@ -1139,9 +1148,14 @@ impl Viewport {
 
         // NoteCraft (issue #576): AccessKit's adapter must exist before the window is first shown,
         // so a child window that gets one is made hidden and shown once the adapter is there.
-        let accesskit_proxy = accesskit_proxy.filter(|_| cfg!(feature = "accesskit") && viewport_id != ViewportId::ROOT);
+        let accesskit_proxy = accesskit_proxy
+            .filter(|_| cfg!(feature = "accesskit") && viewport_id != ViewportId::ROOT);
         let show = self.builder.visible.unwrap_or(true);
-        let builder = if accesskit_proxy.is_some() { self.builder.clone().with_visible(false) } else { self.builder.clone() };
+        let builder = if accesskit_proxy.is_some() {
+            self.builder.clone().with_visible(false)
+        } else {
+            self.builder.clone()
+        };
 
         match egui_winit::create_window(egui_ctx, event_loop, &builder) {
             Ok(window) => {

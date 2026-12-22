@@ -74,7 +74,7 @@ if [[ "$SKIP_BUILD" == 0 ]]; then
         NDK_VERSION="${ARTCRAFT_NDK_VERSION:-27.2.12479018}"
         export ANDROID_NDK_HOME="$SDK/ndk/$NDK_VERSION"
     fi
-    cargo ndk --target "$ABI" --platform "$MIN_SDK" build --release --locked -p notecraft-android
+    cargo ndk --target "$ABI" --platform "$MIN_SDK" build --release --locked -p notecraft-android --features couchdb
 fi
 LIB="$ROOT/target/$TARGET/release/libnotecraft_android.so"
 [[ -s "$LIB" ]] || { echo "missing $LIB; build without --skip-build" >&2; exit 1; }
@@ -126,7 +126,21 @@ mkdir -p "$WORK/classes" "$WORK/dex"
 mapfile -t JAVA_SOURCES < <(find "$ROOT/android/java" -name '*.java' | sort)
 javac --release 11 -Xlint:all,-options -Werror -encoding UTF-8 -classpath "$PLATFORM" -d "$WORK/classes" "${JAVA_SOURCES[@]}"
 mapfile -t JAVA_CLASSES < <(find "$WORK/classes" -name '*.class' | sort)
-"$BUILD_TOOLS/d8" --release --min-api "$MIN_SDK" --lib "$PLATFORM" --output "$WORK/dex" "${JAVA_CLASSES[@]}"
+# rustls-platform-verifier-android 0.2.0 in Cargo.lock is a version marker.
+# Include its JVM code and Kotlin runtime in this non-Gradle build.
+fetch_verified() {
+    local file="$ROOT/target/$1"
+    if [[ ! -s "$file" ]] || ! echo "$2  $file" | sha256sum --check --status 2>/dev/null; then
+        curl -fsSL --retry 3 "$3" -o "$file"
+        echo "$2  $file" | sha256sum --check
+    fi
+}
+fetch_verified verifier-0.2.0.aar aa021794230fbc2f0be355999e2cf67398dd563de066a2e17001ffbd0b69101b \
+    https://raw.githubusercontent.com/rustls/rustls-platform-verifier/maven-archive/android-release-support/maven/org/rustls/rustls-platform-verifier/0.2.0/rustls-platform-verifier-0.2.0.aar
+fetch_verified kotlin-stdlib-2.0.21.jar f31cc53f105a7e48c093683bbd5437561d1233920513774b470805641bedbc09 \
+    https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar
+unzip -p "$ROOT/target/verifier-0.2.0.aar" classes.jar > "$WORK/verifier.jar"
+"$BUILD_TOOLS/d8" --release "$WORK/verifier.jar" "$ROOT/target/kotlin-stdlib-2.0.21.jar" --min-api "$MIN_SDK" --lib "$PLATFORM" --output "$WORK/dex" "${JAVA_CLASSES[@]}"
 python3 - "$WORK/unaligned.apk" "$WORK/dex/classes.dex" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "a") as archive:

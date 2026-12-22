@@ -13,7 +13,9 @@
 mod commands;
 mod couchdb;
 pub use couchdb::{is_couchdb_command, is_couchdb_transfer};
-#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(feature = "couchdb", target_os = "android"))]
+pub use notecraft_sync_couchdb::init_couchdb_storage;
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 pub use notecraft_sync_couchdb::{CouchDbProfile, LiveEvent as CouchDbLiveEvent, LiveSync as CouchDbLiveSync, TransferProgress as CouchDbProgress};
 mod error;
 pub mod ink_picture;

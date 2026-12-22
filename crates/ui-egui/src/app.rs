@@ -3,9 +3,9 @@
 //! Every action goes through `Session::run`, so the window, the command line and any
 //! later control channel share one code path.
 
-#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 mod couchdb;
-#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 mod couchdb_options;
 mod crop;
 #[path = "app/window_capture.rs"]
@@ -2524,11 +2524,11 @@ pub struct NoteCraftApp {
     redact_paths: bool,
     control: Option<Receiver<ControlRequest>>,
     control_server: Option<ControlServer>,
-    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
     couchdb_job: Option<couchdb::Job>,
-    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
     couchdb_options: couchdb_options::Panel,
-    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
     couchdb_live: std::collections::BTreeMap<String, couchdb::Live>,
     event_frames: std::collections::VecDeque<Vec<egui::Event>>,
     show_source: bool,
@@ -2784,7 +2784,10 @@ impl NoteCraftApp {
         self.keyboard_paste_plain = true;
     }
 
-    #[cfg_attr(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos"))), allow(unused_mut))]
+    #[cfg_attr(
+        not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android"))),
+        allow(unused_mut)
+    )]
     pub fn new(session: Session) -> NoteCraftApp {
         // The installed fonts are read in the background, so the window opens at once.
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
@@ -2965,11 +2968,11 @@ impl NoteCraftApp {
             redact_paths: false,
             control: None,
             control_server: None,
-            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
             couchdb_job: None,
-            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
             couchdb_options: Default::default(),
-            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
             couchdb_live: Default::default(),
             event_frames: std::collections::VecDeque::new(),
             show_source,
@@ -3084,7 +3087,7 @@ impl NoteCraftApp {
             voice,
             welcome_notebook_setup: None,
         };
-        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
         app.start_couchdb_live_profiles();
         app
     }
@@ -8697,20 +8700,20 @@ impl NoteCraftApp {
         let languages = if options { crate::i18n::available_languages() } else { Vec::new() };
         let about_or_options = options || page == "About";
         let mut acts = Vec::new();
-        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
         let mut couchdb_action = None;
         egui::CentralPanel::default().show(ui, |ui| {
             let telemetry_root = self.session.settings.path().parent().unwrap_or(std::path::Path::new(".")).join("telemetry");
             let telemetry_level = if options { self.session.settings.get("telemetry_level") } else { None };
             let session_id = crate::usage::active_session().map(|(_, id)| id).filter(|id| about_or_options && telemetry_root.join(id).is_dir());
             let update = if about_or_options { self.update.lock().map(|s| s.clone()).unwrap_or_default() } else { crate::update::Status::default() };
-            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+            #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
             let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {
                 let live = self.couchdb_options.selected_name().and_then(|name| self.couchdb_live.get(name)).map(|live| live.view());
                 let progress = self.couchdb_job.as_ref().and_then(couchdb::Job::progress);
                 couchdb_action = self.couchdb_options.show(ui, tokens, &self.session, self.couchdb_job.is_some(), live, progress);
             };
-            #[cfg(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos"))))]
+            #[cfg(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android"))))]
             let mut couchdb = |ui: &mut Ui, tokens: &Tokens| {
                 ui.label(egui::RichText::new(crate::tl_id!("ui.couchdb_unavailable")).color(tokens.muted));
             };
@@ -8748,7 +8751,7 @@ impl NoteCraftApp {
                 &tokens,
             );
         });
-        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
         if let Some(action) = couchdb_action {
             self.apply_couchdb_option(ui.ctx(), action);
         }
@@ -20937,9 +20940,9 @@ impl NoteCraftApp {
     }
 
     fn poll_control(&mut self, ctx: &Context) {
-        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
         self.finish_couchdb(ctx);
-        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
         self.poll_couchdb_live(ctx);
         let mut pending = Vec::new();
         if let Some(rx) = &self.control {
@@ -20954,7 +20957,7 @@ impl NoteCraftApp {
 
     /// Answers one control request. Methods: see `docs/control-protocol.md`.
     pub fn handle_control(&mut self, ctx: &Context, req: ControlRequest) {
-        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
         if self.crop.is_none()
             && req.method == "engine.execute"
             && let Some(id) = req.params.get("command").and_then(Value::as_str)
@@ -20992,7 +20995,7 @@ impl NoteCraftApp {
                 let id = text("command").ok_or("missing command")?;
                 let mut params = notecraft_engine::params_from_json(p.get("params"));
                 if notecraft_engine::is_couchdb_command(id) {
-                    if cfg!(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))
+                    if cfg!(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))
                         && notecraft_engine::is_couchdb_transfer(id)
                     {
                         return Err("CouchDB transfer requires the background control dispatcher".into());
@@ -21525,7 +21528,7 @@ impl NoteCraftApp {
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
-        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
         if self.backstage != Some("Options") || backstage::options_category(ui.ctx()) != backstage::OptionsCategory::CouchDb {
             self.couchdb_options.close();
         }
@@ -26351,7 +26354,7 @@ mod canvas_pan_tests {
         }
     }
 
-    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
     #[test]
     fn couchdb_external_page_update_lets_an_active_stroke_finish() {
         let (_temp, sample, mut h) = drawing("couchdb-control-ink");
@@ -26593,7 +26596,7 @@ mod page_open_tests {
         (t, sample, h)
     }
 
-    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
     #[test]
     fn couchdb_control_keeps_unsaved_editor_text() {
         let (temp, sample, mut h) = window("couchdb-control-dirty");
@@ -26631,7 +26634,7 @@ mod page_open_tests {
         assert_eq!(notecraft_store::page::load_page(&sample.html_page).expect("after").body, before);
     }
 
-    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
     #[test]
     fn couchdb_deleted_page_can_keep_unsaved_editor_text_as_a_copy() {
         let (_temp, sample, mut h) = window("couchdb-delete-open-page");

@@ -45,6 +45,27 @@ enum Reply {
 }
 
 impl NoteCraftApp {
+    /// Stop polling on surface loss. Join in the background so a slow request
+    /// cannot stall NativeActivity's UI thread. The sync lock serializes re-entry.
+    #[cfg(target_os = "android")]
+    pub fn suspend_couchdb(&mut self, suspended: bool) {
+        if suspended {
+            let workers = std::mem::take(&mut self.couchdb_live);
+            for live in workers.values() {
+                if let Some(handle) = &live.handle {
+                    handle.request_stop();
+                }
+            }
+            if !workers.is_empty() {
+                let _ = std::thread::Builder::new().name("couchdb-stop".into()).spawn(move || drop(workers));
+            }
+        } else {
+            self.pending_tree_refresh = true;
+            self.changes_checked_at = None;
+            self.start_couchdb_live_profiles();
+        }
+    }
+
     pub(super) fn start_couchdb(&mut self, ctx: &Context, request: ControlRequest, id: String) {
         let params = params_from_json(request.params.get("params"));
         let changes_tree = matches!(id.as_str(), "sync.pull" | "sync.run");

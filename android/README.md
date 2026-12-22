@@ -43,6 +43,26 @@ tablets with Android 8 (API 26) or later. An x86_64 APK can be built for emulato
 
 What is missing is listed under Android in [`docs/gaps.md`](../docs/gaps.md).
 
+## CouchDB sync
+
+On this branch, build.sh enables the Android crate's `couchdb` feature by default.
+The first build downloads the rustls Android verifier and Kotlin runtime, verifies their
+SHA-256 hashes and caches them under target/. The activity initializes the verifier
+with the application context before opening the session. HTTPS uses Android's trust store.
+
+Open File → Options → CouchDB (on phones, categories wrap above the form).
+Save the profile, then save its password, test the connection and use Sync now.
+Save the profile again to apply a Live sync change. Live workers stop after their
+current step on window suspension and restart for enabled profiles on resume.
+There is no background service.
+
+Android stores the password as an **unencrypted** private file under
+`files/couchdb-secrets/`, outside the notebook tree. Files are created with
+mode 0600, and Android backup is disabled. The filename hashes the profile name,
+username and database URL. Changing those requires saving a new password and leaves
+the previous file until app data is cleared. This is weaker than a desktop keyring.
+Root access or compromise of the app sandbox can expose the password.
+
 ## Build
 
 Set up once with [`SKILLS/nc-devx/scripts/setup.android.sh`](../SKILLS/nc-devx/scripts/setup.android.sh)

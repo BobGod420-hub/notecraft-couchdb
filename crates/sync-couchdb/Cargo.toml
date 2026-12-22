@@ -17,7 +17,7 @@ couchdb = [
     "dep:ureq", "dep:url", "dep:zeroize",
 ]
 
-[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android"))'.dependencies]
 base64 = { version = "0.22", optional = true }
 notecraft-model = { workspace = true, optional = true }
 notecraft-store = { workspace = true, optional = true }

@@ -2450,6 +2450,7 @@
 @id	ui.couchdb_save_profile	Save profile
 @id	ui.couchdb_access	Connection and sync
 @id	ui.couchdb_password	Password
+@id	ui.couchdb_android_password_hint	Save the profile first. The password is stored unencrypted in private app storage.
 @id	ui.couchdb_password_hint	Stored in your system credential store. Save the profile first.
 @id	ui.couchdb_save_password	Save password
 @id	ui.couchdb_test_connection	Test connection

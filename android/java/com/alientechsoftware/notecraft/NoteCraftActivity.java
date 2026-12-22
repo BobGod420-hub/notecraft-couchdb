@@ -57,6 +57,13 @@ public class NoteCraftActivity extends NativeActivity {
 
     InputView input;
 
+    // Available before super.onCreate starts android_main. Never retain the Activity.
+    private static volatile android.content.Context application;
+
+    public static android.content.Context tlsContext() {
+        return application;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Rust's std::env::temp_dir() reads TMPDIR and otherwise gives /data/local/tmp, which
@@ -69,6 +76,7 @@ public class NoteCraftActivity extends NativeActivity {
         } catch (ErrnoException e) {
             Log.w("NoteCraft", "cannot set TMPDIR: temporary files will fail", e);
         }
+        application = getApplicationContext();
         super.onCreate(savedInstanceState);
         input = new InputView(this);
         // On the window itself, not in the content area under the status bar: the native window

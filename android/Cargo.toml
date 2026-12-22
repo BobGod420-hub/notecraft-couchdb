@@ -8,6 +8,9 @@ publish.workspace = true
 description = "NoteCraft for Android: the native activity that runs the egui app in an APK"
 
 # The APK loads this library by name (android/AndroidManifest.xml, `android.app.lib_name`).
+[features]
+couchdb = ["notecraft-ui-egui/couchdb", "dep:jni", "dep:rustls-platform-verifier"]
+
 [lib]
 name = "notecraft_android"
 crate-type = ["cdylib", "rlib"]
@@ -46,6 +49,8 @@ eframe = { workspace = true, default-features = false, features = ["accesskit", 
 accesskit_winit = { version = "0.34", default-features = false, features = ["accesskit_android", "rwh_06"] }
 # Only to name AndroidApp, which eframe takes in NativeOptions; the same winit eframe uses.
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+jni = { version = "0.22.4", optional = true }
+rustls-platform-verifier = { version = "0.7.1", optional = true }
 android_logger = "0.15"
 pollster = "1.0"
 time = { workspace = true }

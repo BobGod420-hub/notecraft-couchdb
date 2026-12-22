@@ -51,7 +51,7 @@ pub(crate) fn save_profile(session: &mut Session, params: &Params) -> Result<Out
     execute(session, params, Action::SaveProfile)
 }
 
-#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 impl Session {
     /// Settings drafts never include passwords.
     pub fn couchdb_profiles(&self) -> Result<std::collections::BTreeMap<String, crate::CouchDbProfile>, EngineError> {
@@ -81,7 +81,7 @@ impl Session {
     }
 }
 
-#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 fn save_local_profile(session: &Session, params: &Params) -> Result<Output, EngineError> {
     use crate::{CouchDbProfile, InvocationOrigin};
 
@@ -111,12 +111,12 @@ fn save_local_profile(session: &Session, params: &Params) -> Result<Output, Engi
     Ok(Output::None)
 }
 
-#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 fn execute(session: &Session, params: &Params, action: Action) -> Result<Output, EngineError> {
     execute_with_progress(session, params, action, &mut |_| {})
 }
 
-#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 fn execute_with_progress(
     session: &Session,
     params: &Params,
@@ -147,7 +147,7 @@ fn execute_with_progress(
     result.map(Output::Json).map_err(EngineError::BadParam)
 }
 
-#[cfg(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos"))))]
+#[cfg(not(all(feature = "couchdb", any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android"))))]
 fn execute(_session: &Session, _params: &Params, _action: Action) -> Result<Output, EngineError> {
     Err(EngineError::BadParam("CouchDB sync requires a Windows, macOS or Linux build with the couchdb feature".into()))
 }

@@ -132,7 +132,11 @@ impl Panel {
         });
         let saved = self.selected.as_ref().and_then(|name| self.profiles.as_ref()?.get(name)) == Some(&self.draft);
         style::card(ui, tl_id!("ui.couchdb_access"), t, |rows| {
-            rows.named_row(tl_id!("ui.couchdb_password"), Some(tl_id!("ui.couchdb_password_hint")), |ui| {
+            #[cfg(target_os = "android")]
+            let hint = tl_id!("ui.couchdb_android_password_hint");
+            #[cfg(not(target_os = "android"))]
+            let hint = tl_id!("ui.couchdb_password_hint");
+            rows.named_row(tl_id!("ui.couchdb_password"), Some(hint), |ui| {
                 let edit = ui
                     .add_enabled(!busy && saved, egui::TextEdit::singleline(&mut *self.password).password(true).desired_width(ui.available_width()));
                 ui.ctx().accesskit_node_builder(edit.id, |node| node.set_label(tl_id!("ui.couchdb_password")));

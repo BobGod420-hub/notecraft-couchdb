@@ -13,7 +13,7 @@ workspace = true
 [features]
 couchdb = ["dep:notecraft-sync-couchdb", "notecraft-sync-couchdb/couchdb"]
 
-[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android"))'.dependencies]
 notecraft-sync-couchdb = { path = "../sync-couchdb", optional = true }
 
 [dependencies]

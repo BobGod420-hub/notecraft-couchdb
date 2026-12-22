@@ -13,7 +13,20 @@ use crate::state;
 pub(crate) const MAX_CHUNK: usize = 16 * 1024 * 1024;
 const DEFAULT_CHUNK: usize = 4 * 1024 * 1024;
 const MIN_CHUNK: usize = 64 * 1024;
+#[cfg(not(target_os = "android"))]
 const PASSWORD_ENV: &str = "NOTECRAFT_COUCHDB_PASSWORD";
+
+#[cfg(target_os = "android")]
+static PRIVATE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Bind credentials to NativeActivity internal storage, independent of notebook locations.
+#[cfg(target_os = "android")]
+pub fn init_couchdb_storage(dir: &Path) -> Result<(), String> {
+    if !dir.is_absolute() || PRIVATE_DIR.get_or_init(|| dir.to_owned()) != dir {
+        return Err("invalid Android internal storage".into());
+    }
+    Ok(())
+}
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -119,6 +132,15 @@ impl Profile {
         }
         let name = validate_name(name)?;
         let (profile, _) = Self::load(profile_dir(settings), name)?;
+        #[cfg(target_os = "android")]
+        {
+            let path = profile.secret_path(name)?;
+            // NamedTempFile creates a private (0600) sibling before the atomic rename.
+            let mut staged = state::stage_beside(&path)?;
+            std::io::Write::write_all(&mut staged, password.as_bytes()).map_err(|_| "cannot write private CouchDB password")?;
+            state::install(staged, &path)
+        }
+        #[cfg(not(target_os = "android"))]
         profile
             .entry(name)
             .and_then(|entry| entry.set_password(password))
@@ -158,10 +180,31 @@ impl Profile {
         Ok(url)
     }
 
+    #[cfg(target_os = "android")]
+    fn secret_path(&self, name: &str) -> Result<std::path::PathBuf, String> {
+        let dir = PRIVATE_DIR.get().ok_or("Android private storage unavailable")?;
+        let key = crate::paths::digest(format!("{name}\n{}\n{}", self.username, self.database_url()?).as_bytes());
+        Ok(dir.join("couchdb-secrets").join(key))
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn password(&self, name: &str) -> Result<Zeroizing<String>, String> {
+        let mut password = Zeroizing::new(String::new());
+        fs::File::open(self.secret_path(name)?)
+            .and_then(|mut file| std::io::Read::read_to_string(&mut file, &mut password))
+            .map_err(|_| "CouchDB password unavailable in private storage")?;
+        if password.is_empty() {
+            return Err("CouchDB password is empty".into());
+        }
+        Ok(password)
+    }
+
+    #[cfg(not(target_os = "android"))]
     fn entry(&self, name: &str) -> keyring::Result<keyring::Entry> {
         keyring::Entry::new(&format!("NoteCraft CouchDB {name}"), &self.username)
     }
 
+    #[cfg(not(target_os = "android"))]
     pub(crate) fn password(&self, name: &str) -> Result<Zeroizing<String>, String> {
         let password = match std::env::var(PASSWORD_ENV) {
             Ok(value) => value,
